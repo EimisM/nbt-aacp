@@ -2457,9 +2457,9 @@ static void layout_poll(void)
  * and is read off the iPhone's second screen (AltScreen) by nbt_carplay now (cp_alt.c, owner 2026-12-19: the same card
  * at every turn there, whatever the main screen shows), into nav.state with src=screen. What stays here is Waze's speed
  * limit sign and alert badge (decoder.speedlimit, nbt_sli.h, Rainer Tok's, discussion 56, 2026-12-14), which only the
- * main screen shows: with the Waze arrows on (decoder.screennav), CarPlay, and only while Waze guides (sn_waze_guiding:
- * nav.state is its AltScreen card), never for Apple Maps or Google Maps (owner 2026-12-15), into /fs/ram3/nbt-aa-speedlimit
- * for nbt_cluster. Twice a second at most the picture goes to a thread of its own (the decoder never waits for it), at
+ * main screen shows: on CarPlay only while Waze guides (sn_waze_guiding: nav.state is its AltScreen card), never for
+ * Apple Maps or Google Maps (owner 2026-12-15), on Android Auto while any app does (sn_android_guiding), into
+ * /fs/ram3/nbt-aa-speedlimit for nbt_cluster. Twice a second at most the picture goes to a thread of its own (the decoder never waits for it), at
  * priority 8: below every thread of iDrive (HmiMain3D 9 to 12, car 2026-12-14). With the car's hardware decoder (the
  * default) there is no CPU picture:
  * - with readback (the default since 2026-12-19; off with decoder.snreadback-off in RT_DIR, nbt_sn_readback.h): the newest hardware-decoded
@@ -2476,7 +2476,7 @@ static void layout_poll(void)
 #include "nbt_sli.h"
 enum sn_work { SN_WORK_NONE = 0, SN_WORK_CPU = 1, SN_WORK_AU = 2, SN_WORK_HW = 3 };
 static struct {
-    int on;                 /* decoder.screennav, CarPlay (settings_poll) */
+    int on;                 /* the arrows not off (settings_poll) */
     int sign;               /* decoder.speedlimit with the reader on (settings_poll) */
     uint8_t* uv;            /* with the sign: the picture's U then V (uv_cap bytes, zeroed when allocated) */
     size_t uv_cap;
@@ -2581,12 +2581,12 @@ static void sn_readback_session_reset(void)
 }
 
 /* once a second (settings_poll, under g_ui): gate g_nv_lock and readback strictly on active Waze/speed-limit usage
- * on CarPlay hardware decoding, and keep decoder.snreadfail in sync for nbt_carplay */
+ * on hardware decoding, and keep decoder.snreadfail in sync for nbt_carplay */
 static void sn_readback_poll(int reader_on)
 {
     const int flag = sn_readback_on();
     const enum sn_rb_state st = sn_rb_decide(flag, g_car.get_bits != 0, g_sn.rb_failed);
-    const int want = sn_rb_want_active(flag, g_car.get_bits != 0, g_sn.rb_failed, reader_on, g_carplay, g_hw.active);
+    const int want = sn_rb_want_active(flag, g_car.get_bits != 0, g_sn.rb_failed, reader_on, g_hw.active);
     if (st == SN_RB_OFF) {
         if (g_sn.rb_enabled)
             say("screen-nav: readback off (decoder.snreadback-off): key frames again");
@@ -2601,7 +2601,7 @@ static void sn_readback_poll(int reader_on)
         }
         g_sn.rb_first_logged = 0;
         g_sn.rb_sign_logged = 0;
-    } else if (st == SN_RB_NO_SYM && reader_on && g_carplay && g_hw.active) {
+    } else if (st == SN_RB_NO_SYM && reader_on && g_hw.active) {
         if (!g_sn.rb_fail_file)
             sn_rb_write_fail_file();
         if (!g_sn.rb_unavail_logged) {
@@ -2949,8 +2949,10 @@ static void* sn_thread(void* arg)
         }
         const long long t0 = now_us();
         /* the sign only while Waze guides (its AltScreen card in nav.state): not for Apple or Google Maps, and not
-         * without a route (before: whenever the Waze arrows were on) */
-        const int other = 0, need = sign && sn_waze_guiding();
+         * without a route (before: whenever the Waze arrows were on). Android Auto: while any app guides, as the phone
+         * does not say which */
+        const int android = !g_carplay;
+        const int other = 0, need = sign && (android ? sn_android_guiding() : sn_waze_guiding());
         if (!need)
             prev_sig.valid = 0;
         int pic = 0, got_chroma = 0;
@@ -2980,7 +2982,8 @@ static void* sn_thread(void* arg)
         }
         if (pic && got_chroma && g_sn.uv) {
             int alert = 0;
-            const int x_aspect_q8 = (!g_carplay && g_opt.width > g_sn.w && g_sn.w > 0) ? (g_opt.width * 256) / g_sn.w : 256;
+            sli_android = android;
+            const int x_aspect_q8 = (android && g_opt.width > g_sn.w && g_sn.w > 0) ? (g_opt.width * 256) / g_sn.w : 256;
             const int speed = sli_analyze_yuv_aspect(g_sn.y, g_sn.w, g_sn.uv,
                                                      g_sn.uv + (size_t)(g_sn.w / 2) * (size_t)(g_sn.h / 2), g_sn.w / 2,
                                                      g_sn.w & ~1, g_sn.h & ~1, x_aspect_q8, &alert);
@@ -3084,7 +3087,7 @@ static void* sn_thread(void* arg)
             sn_rb_stats_reset_window(&rb_st);
         }
         g_sn.gap = sn_gap_ms(sign && g_sli.hits == 1 && g_sli.cand != g_sli.limit, work == SN_WORK_AU && g_sn.gap,
-                             sn_readback_active());   /* still busy: uv and g_sli are the thread's */
+                             sn_readback_active(), android);   /* still busy: uv and g_sli are the thread's */
         if (!g_sn.gap)
             close(open("/fs/ram3/nbt-aa-native/reader.key", O_WRONLY | O_CREAT, 0644));   /* nbt_carplay's cp_screen */
         pthread_mutex_lock(&g_sn.lock);
@@ -3215,17 +3218,11 @@ static void sn_post(const AVFrame* f, const uint8_t* au, size_t n)
 static void settings_poll(long long now)
 {
     layout_poll();
-    /* always with CarPlay unless the arrows are off (an option, decoder.screennav, until 2026-12-21) */
-    const int sn_on = g_carplay && access(RT_DIR "/cluster-nav-off", F_OK) != 0;
+    /* always unless the arrows are off (an option, decoder.screennav, until 2026-12-21) */
+    const int sn_on = access(RT_DIR "/cluster-nav-off", F_OK) != 0;
     if (sn_on != g_sn.on)
         say("screen-nav %s", sn_on ? "on" : "off");
-    static int said;
-    const int sign_flag = access(RT_DIR "/decoder.speedlimit", F_OK) == 0 && access(RT_DIR "/cluster-nav-off", F_OK) != 0;
-    const int sign = sign_flag && sn_on;   /* Waze's only: Apple and Google Maps keep their own guidance */
-    if (sign_flag && !sign && !said) {
-        said = 1;
-        say("speed sign: only for Waze, with \"Show Waze arrows from the CarPlay picture\"");
-    }
+    const int sign = sn_on && access(RT_DIR "/decoder.speedlimit", F_OK) == 0;   /* read while guided (sn_thread) */
     if (sign != g_sn.sign)
         say("speed limit sign %s", sign ? "on" : "off");
     sn_readback_poll(sign);

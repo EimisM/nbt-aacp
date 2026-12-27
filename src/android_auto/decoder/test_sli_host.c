@@ -397,8 +397,94 @@ static void test_pulse(void)
     check("pulse: a disc top right read (the map)", run_pulse(1100, 90, 40, "50", 17, 34, 3, 0) == 50);
 }
 
+/* Waze's sign on Android Auto (a car's screen photographed, 2026-12-27): low on the right of its map, over the speed's
+ * dark circle, a thin strong red ring, small grey digits; antialiased, at a part of a pixel (cx, cy) */
+static int run_waze_android(double cx, double cy, double r, double ring_w, const uint8_t red[3], const uint8_t bg[3],
+                            int font, const char* text)
+{
+    static const uint8_t kWhite[3] = { 255, 255, 255 }, kCircle[3] = { 60, 60, 62 };
+    const int w = 400, h = 480, ink = 70;   /* the right of its map: 400 wide is quicker */
+    uint8_t* rgb = (uint8_t*)malloc((size_t)w * (size_t)h * 3);
+    uint8_t* glyph = (uint8_t*)malloc((size_t)w * (size_t)h * 3);
+    memset(glyph, 250, (size_t)w * (size_t)h * 3);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            uint8_t* p = rgb + (y * w + x) * 3;
+            memcpy(p, bg, 3);
+            if (fabs(x - cx) > 60 || fabs(y - cy) > 100)
+                continue;
+            int sum[3] = { 0, 0, 0 };
+            for (int s = 0; s < 64; ++s) {
+                const double dx = x + (s % 8 + 0.5) / 8 - cx, dy = y + (s / 8 + 0.5) / 8 - cy;
+                const double d = sqrt(dx * dx + dy * dy);
+                const uint8_t* c = d < r - ring_w ? kWhite : d < r ? red :
+                                   (dx + 8) * (dx + 8) + (dy - 50) * (dy - 50) < 38 * 38 ? kCircle : bg;
+                for (int k = 0; k < 3; ++k) sum[k] += c[k];
+            }
+            for (int k = 0; k < 3; ++k) p[k] = (uint8_t)(sum[k] / 64);
+        }
+    const int n = (int)strlen(text), dh = (int)(r * 0.58 + 0.5), dw = (int)(dh * (n > 2 ? 0.55 : 0.62) + 0.5);
+    int x0 = (int)(cx - (n * dw + (n - 1) * 2) / 2.0);
+    for (int i = 0; i < n; ++i, x0 += dw + 2)
+        draw_glyph(glyph, w, h, font, text[i] - '0', x0, (int)(cy - dh / 2.0), dw, dh);
+    for (int i = 0; i < w * h * 3; ++i)
+        if (glyph[i] < 250) rgb[i] = (uint8_t)(255 - (255 - ink) * (250 - glyph[i]) / 232);
+    struct yuv_frame f = frame_alloc(w, h);
+    rgb_to_yuv420(rgb, &f);
+    int alert = 0;
+    const int sp = sli_analyze_yuv_aspect(f.y, f.w, f.u, f.v, f.w / 2, f.w, f.h, 256, &alert);
+    frame_free(&f);
+    free(glyph);
+    free(rgb);
+    return sp;
+}
+
+/* it stands still there: a place between the pixels that does not read would never read */
+static void test_waze_android(void)
+{
+    static const uint8_t kReds[3][3] = { { 235, 90, 50 }, { 255, 59, 48 }, { 220, 30, 40 } };
+    static const uint8_t kBgs[3][3] = { { 120, 205, 120 }, { 60, 70, 85 }, { 235, 235, 230 } };
+    static const char* const kTexts[] = { "20", "50", "90", "130" };
+    int missed = 0, wrong = 0;
+    for (int i = 0; i < 3 * 3 * 4 * 4 * 3; ++i) {
+        const int c = i % 3, b = i / 3 % 3, t = i / 9 % 4, at = i / 36 % 4, size = i / 144;
+        const int sp = run_waze_android(318.3 + at * 0.37, 344.2 + at * 0.61, 24 + size, 2.6 + size * 0.5, kReds[c],
+                                        kBgs[b], 0, kTexts[t]);
+        missed += !sp;
+        wrong += sp && sp != atoi(kTexts[t]);
+    }
+    if (missed || wrong) printf("     %d missed, %d wrong of 432\n", missed, wrong);
+    check("Waze's sign on Android Auto: read at every place between the pixels", !missed);
+    check("Waze's sign on Android Auto: no other limit read", !wrong);
+}
+
+/* Android Auto (sli_android): the ring anywhere in the picture, neither the pulse nor the alert, whose places are
+ * CarPlay's */
+static void test_android(void)
+{
+    static const int kSpeeds[] = { 30, 50, 70, 90, 110, 130 };
+    static const uint8_t kDayBg[3] = { 235, 235, 230 }, kNightBg[3] = { 30, 34, 42 };
+    static const uint8_t kWazePink[3] = { 247, 113, 112 };   /* its ring on CarPlay */
+    check("CarPlay: a ring low on the left not read",
+          run_sign(1280, 480, 180, 400, 24, 24, 5, 0, kDayBg, kWazePink, 0, "50", 9, 19, 2, 256) == 0);
+    sli_android = 1;
+    for (size_t i = 0; i < sizeof(kSpeeds) / sizeof(kSpeeds[0]); ++i) {
+        char txt[8], label[64];
+        snprintf(txt, sizeof(txt), "%d", kSpeeds[i]);
+        const int dw = kSpeeds[i] >= 100 ? 7 : 9;
+        snprintf(label, sizeof(label), "Android Auto %d, low on the left", kSpeeds[i]);
+        check(label, run_sign(1280, 480, 180, 400, 24, 24, 5, 0, kDayBg, kWazePink, 0, txt, dw, 19, 2, 256) == kSpeeds[i]);
+        snprintf(label, sizeof(label), "Android Auto %d, top right, night", kSpeeds[i]);
+        check(label, run_sign(1280, 480, 1183, 55, 24, 24, 5, 0, kNightBg, kWazePink, 0, txt, dw, 19, 2, 256) == kSpeeds[i]);
+    }
+    check("Android Auto: a red disc is no sign", run_pulse(1100, 90, 40, "50", 17, 34, 3, 0) == 0);
+    test_waze_android();
+    sli_android = 0;
+}
+
 int main(void)
 {
+    test_android();
     test_waze_condensed();
     test_wide_and_halo_and_split800();
     test_negatives();

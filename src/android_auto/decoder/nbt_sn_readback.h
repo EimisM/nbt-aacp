@@ -77,8 +77,14 @@ static inline int sn_other(void)
     return other;
 }
 
-/* nav.state is Waze's card as the AltScreen's reader writes it (cp_alt.c: src=screen, status=1), at most 15 s old */
-static inline int sn_waze_guiding(void)
+/* nav.state's text: a route is guided (status=1) by src, a whole line */
+static inline int sn_text_guides(const char* text, const char* src)
+{
+    return strstr(text, "status=1\n") && strstr(text, src);
+}
+
+/* nav.state is src's guidance, at most 15 s old */
+static inline int sn_guiding(const char* src)
 {
     char text[600];
     struct stat st;
@@ -87,11 +93,15 @@ static inline int sn_waze_guiding(void)
         return 0;
     const ssize_t n = read(fd, text, sizeof(text) - 1);
     text[n > 0 ? n : 0] = 0;
-    const int waze = fstat(fd, &st) == 0 && time(0) - st.st_mtime <= 15 && strstr(text, "status=1\n") &&
-                     strstr(text, "src=screen\n");
+    const int guides = fstat(fd, &st) == 0 && time(0) - st.st_mtime <= 15 && sn_text_guides(text, src);
     close(fd);
-    return waze;
+    return guides;
 }
+
+/* Waze's card as the AltScreen's reader writes it (cp_alt.c) */
+static inline int sn_waze_guiding(void) { return sn_guiding("src=screen\n"); }
+/* Android Auto's guidance (aa_video_capture.cpp nav_write): the phone does not say which app guides */
+static inline int sn_android_guiding(void) { return sn_guiding("src=android\n"); }
 
 enum {
     SN_RB_MODE_NV12 = 0,     /* NVVAVideoSurfaceGetBits mode 0: Y in plane 0, interleaved UV in plane 1 */
@@ -122,12 +132,11 @@ static inline enum sn_rb_state sn_rb_decide(int flag_exists, int has_symbol, int
     return failed ? SN_RB_FAILED : SN_RB_ON;
 }
 
-/* Whether nbt_decoder needs g_nv_lock and surface readback active right now: ONLY when CarPlay hardware decoding is
- * running, readback is on (no decoder.snreadback-off) and healthy, AND the Waze turn-card / speed-limit reader is actually on. */
-static inline int sn_rb_want_active(int flag_exists, int has_symbol, int failed, int reader_on, int carplay,
-                                    int hw_active)
+/* Whether nbt_decoder needs g_nv_lock and surface readback active right now: ONLY when hardware decoding is
+ * running, readback is on (no decoder.snreadback-off) and healthy, AND the speed-limit reader is actually on. */
+static inline int sn_rb_want_active(int flag_exists, int has_symbol, int failed, int reader_on, int hw_active)
 {
-    return carplay && hw_active && reader_on && sn_rb_decide(flag_exists, has_symbol, failed) == SN_RB_ON;
+    return hw_active && reader_on && sn_rb_decide(flag_exists, has_symbol, failed) == SN_RB_ON;
 }
 
 /* Whether the current readback tick needs the full surface (Y + chroma for sli_analyze_yuv) vs only the top half of

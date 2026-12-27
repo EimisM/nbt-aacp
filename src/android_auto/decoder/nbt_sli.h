@@ -57,6 +57,13 @@ static int sli_is_white(int y, int u, int v)
     return y >= 116 && du >= -30 && du <= 30 && dv >= -30 && dv <= 30;
 }
 
+/* 1: Android Auto's picture. Waze has its sign low on the right of its map there, over the speed (a car's screen
+ * photographed, 2026-12-27), so the ring is looked for in the whole picture; neither the pulse nor the alert, which are
+ * found by their place on CarPlay (red with white digits low on the map read as a limit, and Android Auto's bar of app
+ * icons is where the alert is looked for). Its ring is thin (3 px of 25) and its digits small: the ring is looked for a
+ * little further out too, and ink only within 0.82 of the disc, clear of the ring's edge */
+static int sli_android;
+
 /* Clamped bilinear sample of Y plane at 1/16th pixel precision */
 static int sli_sample_y(const uint8_t* yp, int ystride, int w, int h, int qx, int qy)
 {
@@ -264,7 +271,7 @@ static int sli_read_circle(const uint8_t* yp, int ystride, const uint8_t* up, co
     int red_hits = 0, outer_red = 0;
     for (int a = 0; a < 16; ++a) {
         int hit = 0;
-        for (int rf = 78; rf <= 100 && !hit; rf += 4) {
+        for (int rf = 78; rf <= (sli_android ? 106 : 100) && !hit; rf += 4) {
             const int px = cx + (kSliCos16[a] * rx * rf) / (1024 * 100);
             const int py = cy + (kSliSin16[a] * ry * rf) / (1024 * 100);
             const int yv = yp[py * ystride + px];
@@ -347,7 +354,7 @@ static int sli_read_circle(const uint8_t* yp, int ystride, const uint8_t* up, co
         for (int x = ix0; x <= ix1; ++x) {
             const int dx_n = ((x - cx) * 100) / irx;
             const int r2 = dx_n * dx_n + dy_n * dy_n;
-            if (r2 > 9216)   /* 96^2: stay inside inner white disc */
+            if (r2 > (sli_android ? 6724 : 9216))   /* 82^2, 96^2: stay inside inner white disc */
                 continue;
             const int yv = yp[y * ystride + x];
             if (yv >= thresh)
@@ -772,7 +779,8 @@ static int sli_analyze_yuv_aspect(const uint8_t* yp, int ystride, const uint8_t*
 
     int best_speed = 0, best_conf = 0, best_cx = 0, best_cy = 0, best_ry = 0;
     int tried[32][4], ntried = 0;
-    const int y_min = 24, y_max = act_h * sli_y1_pct / 100 < act_h - 8 ? act_h * sli_y1_pct / 100 : act_h - 8;
+    const int y1_pct = sli_android ? 100 : sli_y1_pct;
+    const int y_min = 24, y_max = act_h * y1_pct / 100 < act_h - 8 ? act_h * y1_pct / 100 : act_h - 8;
     const int x_min = w * sli_x0_pct / 100 > 12 ? w * sli_x0_pct / 100 : 12, x_max = w - 12;
 
     for (int y = y_min; y < y_max; y += 2) {
@@ -904,6 +912,8 @@ static int sli_analyze_yuv_aspect(const uint8_t* yp, int ystride, const uint8_t*
             }
         }
     }
+    if (sli_android)
+        return best_speed;
     if (!best_speed) {   /* none of the usual sign: Waze's speeding pulse */
         int conf = 0;
         best_speed = sli_read_pulse(yp, ystride, up, vp, uvstride, w, act_h, x_aspect_q8, &conf);

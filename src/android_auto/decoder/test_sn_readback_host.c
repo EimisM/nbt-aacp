@@ -63,6 +63,13 @@ static void fake_unref(void* frame_p)
 
 static void test_switches(void)
 {
+    /* whose guidance nav.state is */
+    check(sn_text_guides("seq=1\nstatus=1\nsrc=android\n", "src=android\n"), "nav.state: Android Auto guides");
+    check(!sn_text_guides("seq=1\nstatus=2\nsrc=android\n", "src=android\n"), "nav.state: Android Auto, no route");
+    check(!sn_text_guides("seq=1\nstatus=1\nsrc=screen\n", "src=android\n"), "nav.state: Waze's card is not Android Auto");
+    check(!sn_text_guides("seq=1\nstatus=1\nroad=\n", "src=android\n"), "nav.state: the iPhone's own guidance is not");
+    check(sn_text_guides("seq=1\nstatus=1\nsrc=screen\n", "src=screen\n"), "nav.state: Waze's card on CarPlay");
+
     /* nbt_decoder state decisions */
     check(sn_rb_decide(0, 0, 0) == SN_RB_OFF, "decoder: flag absent -> OFF (no symbol)");
     check(sn_rb_decide(0, 1, 0) == SN_RB_OFF, "decoder: flag absent -> OFF (with symbol)");
@@ -85,14 +92,13 @@ static void test_switches(void)
     check(sn_cp_need_reader_keyframe(1, 0, 1, 1, 1, 1, 1, 1) == 0, "cp_screen: hwfail + snreadfail -> no key frame");
     check(SN_SIGN_KEY_MS == 2000, "cp_screen: a key frame each 2 s for the sign");
 
-    /* Strict gating of g_nv_lock / readback: only when CarPlay + hw + reader_on + snreadback + symbol + !failed */
-    check(sn_rb_want_active(1, 1, 0, 1, 1, 1) == 1, "active: all conditions met -> ON");
-    check(sn_rb_want_active(0, 1, 0, 1, 1, 1) == 0, "active: flag absent -> OFF");
-    check(sn_rb_want_active(1, 1, 0, 0, 1, 1) == 0, "active: screennav/speedlimit off -> OFF");
-    check(sn_rb_want_active(1, 1, 0, 1, 0, 1) == 0, "active: Android Auto (not CarPlay) -> OFF");
-    check(sn_rb_want_active(1, 1, 0, 1, 1, 0) == 0, "active: CPU decoder (not hw) -> OFF");
-    check(sn_rb_want_active(1, 0, 0, 1, 1, 1) == 0, "active: symbol missing -> OFF");
-    check(sn_rb_want_active(1, 1, 1, 1, 1, 1) == 0, "active: failed -> OFF");
+    /* Strict gating of g_nv_lock / readback: only when hw + reader_on + snreadback + symbol + !failed, either phone */
+    check(sn_rb_want_active(1, 1, 0, 1, 1) == 1, "active: all conditions met -> ON");
+    check(sn_rb_want_active(0, 1, 0, 1, 1) == 0, "active: flag absent -> OFF");
+    check(sn_rb_want_active(1, 1, 0, 0, 1) == 0, "active: screennav/speedlimit off -> OFF");
+    check(sn_rb_want_active(1, 1, 0, 1, 0) == 0, "active: CPU decoder (not hw) -> OFF");
+    check(sn_rb_want_active(1, 0, 0, 1, 1) == 0, "active: symbol missing -> OFF");
+    check(sn_rb_want_active(1, 1, 1, 1, 1) == 0, "active: failed -> OFF");
 
     /* Decoupled speed-sign full-frame cadence */
     check(sn_rb_want_full_frame(0, 0, 5000, 0, SN_RB_SLI_MS) == 0, "full_frame: sign off -> luma-only");

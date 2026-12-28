@@ -525,13 +525,16 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
 // again" on (a layout found late must draw what one found at the start draws)
 // badges: the sign's and the alert's points of the colour layout (without the shape files nothing else is drawn there),
 // left and right: how far they reach
-struct Area15 { int asked, asked17, plainDist, colourDist, plainAfterColour, wrongAt, badges, left, right; std::string tail; };
+struct Area15 { int asked, asked17, plainDist, colourDist, plainAfterColour, wrongAt, badges, left, right, barLeft, small, overBar; std::string tail; };
 static Area15 area15(const std::string& path) {
-    Area15 r; r.asked = r.asked17 = r.plainDist = r.colourDist = r.plainAfterColour = r.wrongAt = r.badges = r.right = 0; r.left = 999;
+    Area15 r; r.asked = r.asked17 = r.plainDist = r.colourDist = r.plainAfterColour = r.wrongAt = r.badges = r.right = r.small = r.overBar = 0; r.left = r.barLeft = 999;
+    int full = 999, shown = 999;   // the left edge of the picture being drawn, and of the one swapped in
+    bool bar = false;
     FILE* f = fopen(path.c_str(), "r");
     if (!f) return r;
     char* line = 0; size_t cap = 0; bool tail = false;
     while (getline(&line, &cap, f) > 0) {
+        if (line[0] == '#' && bar && shown <= 14) ++r.overBar;   // at each step's end: the sign's picture in, the bar on
         if (!strncmp(line, "# guidance again", 16)) tail = true;
         const bool q15 = !strncmp(line, "C04 ", 4) && strstr(line, "82/00: 00 15 01");
         if (q15) ++r.asked;
@@ -545,9 +548,14 @@ static Area15 area15(const std::string& path) {
             for (char* p = (char*)poly + 7; *p; ) { char* e; const unsigned long v = strtoul(p, &e, 16); if (e == p) break; d.push_back((unsigned)v); p = e; }
             for (size_t i = 6; i + 3 < d.size(); i += 4) {
                 const int x = (int)(d[i] << 8 | d[i + 1]);
-                ++r.badges; r.left = std::min(r.left, x); r.right = std::max(r.right, x);
+                ++r.badges; r.left = std::min(r.left, x); r.right = std::max(r.right, x); full = std::min(full, x);
             }
         }
+        // the sign reaches x 1, the alert alone x 21; anything between is a smaller sign
+        if (!strncmp(line, "20E ", 4) && (strstr(line, "82/00: 00 04 00 05") || strstr(line, "82/00: 00 05 00 04"))) { shown = full; full = 999; if (shown > 1 && shown < 20) ++r.small; }
+        if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 01 00")) shown = 999;   // hidden and emptied
+        if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 13 0")) bar = strstr(line, "82/00: 00 13 01") != 0;
+        if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 13 01")) r.barLeft = std::min(r.barLeft, shown);
         // asked together with it while the function list is not known
         const bool qList = !strncmp(line, "000 op1", 7) && strstr(line, "82/00:");
         if (tail && strstr(line, " 0101 82/")) ++r.wrongAt;          // of interest for a cluster at 0102
@@ -664,9 +672,10 @@ int main(int argc, char** argv) {
     check("a plain 6WA: area 0x15 asked once", found["6wa"].asked == 1 && !found["6wa"].colourDist);
     check("the layout found at the start: asked once", found["6wa-f15-found"].asked == 1 && !found["6wa-f15-found"].plainDist);
     const Area15& column = found["6wa-f15-found"];
-    check("the colour layout's sign and alert: between BMW's bar (x 14) and its arrows (x 48)",
-          column.badges > 100 && column.left > 14 && column.right < 48);
-    if (column.left <= 14 || column.right >= 48) printf("     x %d..%d, %d points\n", column.left, column.right, column.badges);
+    check("the colour layout's sign and alert: left of its arrows (x 48), one size, never with BMW's bar (to x 14)",
+          column.badges > 100 && column.left == 1 && column.right < 48 && column.barLeft > 14 && !column.small && !column.overBar);
+    if (column.left != 1 || column.right >= 48 || column.barLeft <= 14 || column.small || column.overBar)
+        printf("     x %d..%d, %d points, bar from %d, %d small, %d over the bar\n", column.left, column.right, column.badges, column.barLeft, column.small, column.overBar);
     const Area15& later = found["6wa-f15-later"];
     check("found later: asked until the answer, not after it", later.asked == 10);
     check("found later: the plain layout first, then the colour one alone", later.plainDist > 0 && later.colourDist > 0 && !later.plainAfterColour);

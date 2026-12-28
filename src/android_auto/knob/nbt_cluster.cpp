@@ -1403,12 +1403,13 @@ std::vector<uint32_t> topLine(const std::string& sh, int limit, bool alert = fal
 const uint8_t kHudAmber = 0x02, kHudWhite = 0x04;
 // ring, ink: a palette number for the ring and the digits (-1: as colours says); disc: a white disc under them (-1: none)
 // steps: points a half circle (12: 15 degrees); rimPart: the ring's width as a part of r
-// a number in filled stroke digits (ribbons), centred at (cx, cy), h px tall, the digits gapPart / 8 of h apart
+// a number in filled stroke digits (ribbons), centred at (cx, cy), h px tall, the digits gapPart / 8 of h apart, the
+// strokes 2 * halfPart of h wide
 double vectorNumberWidth(size_t len, double h, double gapPart) { return len * h / 2 + (len - 1) * h / 8 * gapPart; }
-void vectorNumber(const char* num, double cx, double cy, double h, double gapPart) {
+void vectorNumber(const char* num, double cx, double cy, double h, double gapPart, double halfPart = 0.068) {
     const size_t len = strlen(num);
     const double sc = h / 8, dw = 4 * sc, gap = sc * gapPart;
-    const double half = h * 0.068 > 0.75 ? h * 0.068 : 0.75;
+    const double half = h * halfPart > 0.75 ? h * halfPart : 0.75;
     double x0 = cx - vectorNumberWidth(len, h, gapPart) / 2;
     for (size_t k = 0; k < len; ++k, x0 += dw + gap) {
         int n = 0; const double* p = vectorStrokes(num[k], n);
@@ -1447,6 +1448,31 @@ void vectorSign(double cx, double cy, double r, int limit, bool colours, int rin
     char num[8]; snprintf(num, sizeof(num), "%d", limit);
     const size_t len = strlen(num);
     vectorNumber(num, cx, cy, r * (len >= 3 ? 0.58 : 0.78), len >= 3 ? 1.9 : 2.1);
+}
+// a filled disc, as two halves: each a convex fill of the arc's points and the centre
+void vectorDisc(double cx, double cy, double r, uint8_t c, int steps) {
+    colour(g_inst, c);
+    for (int k = 0; k < 2; ++k) {
+        carrow::Shape s; s.type = 3;
+        s.p.push_back(carrow::mk(cx, cy));
+        for (int i = 0; i <= steps; ++i) s.p.push_back(carrow::at(carrow::mk(cx, cy), (k * steps + i) * 180.0 / steps, r));
+        polyline(s);
+    }
+}
+// the sign on the colour layout, as BMW's own: a red rim, a white disc, black digits as high as fit. Its palette is not the
+// 6WA-extended's. An F10's HUD (all 256 colours, photos): with the lights on it turns orange, and only 0x07 stays white;
+// 0x03 is a dark red both ways, 0x09 dark (0x05, red on Rainer Tok's F11, discussion 56, is an orange red there by day and
+// the orange of the rest with the lights on). A black line inside the rim. x 0 and y 115 are still in view. 0x04 at the end
+const uint8_t kFullRed = 0x03, kFullBlack = 0x09, kFullWhite = 0x07;
+void vectorFullSign(double cx, double cy, double r, int limit) {
+    vectorDisc(cx, cy, r, kFullRed, 24);
+    vectorDisc(cx, cy, r * 0.82, kFullBlack, 24);
+    vectorDisc(cx, cy, r * 0.78, kFullWhite, 24);
+    colour(g_inst, kFullBlack);
+    char num[8]; snprintf(num, sizeof(num), "%d", limit);
+    const bool three = strlen(num) >= 3;
+    vectorNumber(num, cx, cy, r * (three ? 0.67 : 0.9), three ? 1.9 : 2.1, 0.095);
+    colour(g_inst, kHudWhite);
 }
 void vectorAlert(double cx, double cy, double r, bool colours, int rim = -1, int mark = -1, int fill = -1) {
     if (fill >= 0) {
@@ -1562,11 +1588,12 @@ const int kColourTest = -2;   // nav.type for the colour test: no manoeuvre, pal
 
 // both beside a 6WA's arrow. kOnMirror: with hud-6wa-05, at the sides of the HUD's picture (the HUD's own coordinates,
 // not mapped from the 6WA's). kOnColourHud: the colour layout's left column between BMW's bar (to x 14) and its arrows
-// (from x 48; tofandao-stack's F10 photo, PR 304), the alert above the sign. Until 2026-12-25 further right, and with no
+// (from x 48; tofandao-stack's F10 photo, PR 304), all of it while the bar is off, the alert above the sign. Until 2026-12-25 further right, and with no
 // lanes bigger at the bottom (x 26..95): there a right turn's stem stands (x 51..73), and the sign was drawn over it.
 // kOn6waWide: a plain 6WA drawing into 0x09 / 0x0A (g_wide6wa): right of BMW's pictures (they never pass x 142) and
 // left of BMW's bar 0x16 (about x 200..215): x 150..200, in the 6WA's colours: a white disc, a red ring and black digits; the alert
 // under it, white with a red rim and a black mark
+// On the colour layout the sign has all of x 1..47, always at one size: BMW's bar (to x 14) is hidden while it shows
 enum BadgePlace { kOn6waWide, kOnMirror, kOnColourHud };
 void badges(BadgePlace at, int limit, bool alert) {
     if (at == kOn6waWide) {
@@ -1592,9 +1619,10 @@ void badges(BadgePlace at, int limit, bool alert) {
     } else if (at == kOnMirror) {
         if (limit > 0) vectorSign(18, 49, 16, limit, false);
         if (alert) vectorAlert(102, 49, 12, false);
-    } else {   // y: above a lane row
-        if (limit > 0) vectorSign(33, 103, 14, limit, true);
-        if (alert) vectorAlert(33, limit > 0 ? 74 : 103, 12.2, true);
+    } else {   // y: above a lane row; the arrow's place (from x 48) stays
+        const double r = 23, cx = 24, cy = 114 - r;   // to y 117 its bottom was cut flat (an F10's HUD, photo)
+        if (limit > 0) vectorFullSign(cx, cy, r, limit);
+        if (alert) vectorAlert(33, limit > 0 ? cy - r - 12 : 103, 12.2, true);
     }
 }
 // ImageAddBitmap, layout found on the car 2026-11-08 (ResultAck [inst][bitmapId][p5]; a wrong 4th byte = ErrorAck 06 04):
@@ -2693,7 +2721,8 @@ int main(int argc, char** argv) {
                 }
                 if (layout.bar) {   // the colour layout: BMW's bar (gvBar), hidden before MAIN as BMW hides it (KontraCity, 102).
                     // Empty its frame still showed; the texts stay without it (F10, F11, F25, and an F10 with a HUD: 102, 341)
-                    const bool on = ph >= 3 && btype != 3;
+                    // Hidden too while the speed sign shows, whose place it reaches into (the distance stays in numbers)
+                    const bool on = ph >= 3 && btype != 3 && !(here && limit);
                     if (on && gvBar(n.dist) != lastBar) { lastBar = gvBar(n.dist); bar(lastBar, layout.bar); }
                     if (on != barShown) { visible(layout.bar, on); barShown = on; }
                 }

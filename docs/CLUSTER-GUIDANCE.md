@@ -201,10 +201,11 @@ Street names over road numbers (always since 2026-12-21, an option until then; R
 Auto session appends a step's cue to its road in `nav.state` ("Road 45 / Pärnu mnt") and the street lines show the first
 part that is more than a road number (`ctext::preferStreet` in `cluster_text.hpp`).
 
-With `decoder.speedlimit` ("Show speed limit" in the menu: the file's word `both`; `cluster` / `hud` by hand, an empty
-file is both; Rainer Tok's, discussion 56) nbt_decoder writes the speed
+With `decoder.speedlimit` ("Show speed limit" in the menu: no file for Off, the word `both` for On route, `always` for
+Always; `cluster` / `hud` by hand, an empty file is both; Rainer Tok's, discussion 56) nbt_decoder writes the speed
 limit sign and alert badge it reads off Waze's map to `/fs/ram3/nbt-aa-speedlimit`, and while the Waze reader guides
-(`src=screen`) they show where the word says. The alert: Waze's amber badge in the top left, its report card (a pothole,
+(`src=screen`) they show where the word says. With `always` (Android Auto only) nbt_decoder reads without a route too, and
+nbt_cluster then shows the sign alone, with no arrow, distance or street, while a limit is read. The alert: Waze's amber badge in the top left, its report card (a pothole,
 police, a hazard: the vivid blue of its "Still there" button, a fifth of the picture wide, 20 rows or more, in the left
 half below the turn card; the owner's screenshot, 2026-12-19), and Waze's pulse of a new limit, held 4 s after the last
 read of it (so the driver notices the new limit). The sign and the pulse are looked for only in the top half of the

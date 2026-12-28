@@ -2129,7 +2129,8 @@ static void layout_poll(void)
  * at every turn there, whatever the main screen shows), into nav.state with src=screen. What stays here is Waze's speed
  * limit sign and alert badge (decoder.speedlimit, nbt_sli.h, Rainer Tok's, discussion 56, 2026-12-14), which only the
  * main screen shows: on CarPlay only while Waze guides (sn_waze_guiding: nav.state is its AltScreen card), never for
- * Apple Maps or Google Maps (owner 2026-12-15), on Android Auto while any app does (sn_android_guiding), into
+ * Apple Maps or Google Maps (owner 2026-12-15), on Android Auto while any app does (sn_android_guiding) or, with the
+ * word "always", without a route too, into
  * /fs/ram3/nbt-aa-speedlimit for nbt_cluster. Twice a second at most the picture goes to a thread of its own (the decoder never waits for it), at
  * priority 8: below every thread of iDrive (HmiMain3D 9 to 12, car 2026-12-14). With the car's hardware decoder (the
  * default) there is no CPU picture:
@@ -2149,6 +2150,7 @@ enum sn_work { SN_WORK_NONE = 0, SN_WORK_CPU = 1, SN_WORK_AU = 2, SN_WORK_HW = 3
 static struct {
     int on;                 /* the arrows not off (settings_poll) */
     int sign;               /* decoder.speedlimit with the reader on (settings_poll) */
+    int always;             /* its word "always": on Android Auto without a route too (settings_poll) */
     uint8_t* uv;            /* with the sign: the picture's U then V (uv_cap bytes, zeroed when allocated) */
     size_t uv_cap;
     uint8_t* uv_raw;        /* readback (mode 0, NV12): interleaved UV buffer for GetBits planes[1] */
@@ -2721,9 +2723,9 @@ static void* sn_thread(void* arg)
         const long long t0 = now_us();
         /* the sign only while Waze guides (its AltScreen card in nav.state): not for Apple or Google Maps, and not
          * without a route (before: whenever the Waze arrows were on). Android Auto: while any app guides, as the phone
-         * does not say which */
+         * does not say which, and with the word "always" without a route too */
         const int android = !g_carplay;
-        const int other = 0, need = sign && (android ? sn_android_guiding() : sn_waze_guiding());
+        const int other = 0, need = sign && (android ? g_sn.always || sn_android_guiding() : sn_waze_guiding());
         if (!need)
             prev_sig.valid = 0;
         int pic = 0, got_chroma = 0;
@@ -2996,6 +2998,10 @@ static void settings_poll(long long now)
     const int sign = sn_on && access(RT_DIR "/decoder.speedlimit", F_OK) == 0;   /* read while guided (sn_thread) */
     if (sign != g_sn.sign)
         say("speed limit sign %s", sign ? "on" : "off");
+    char when[16] = "";
+    if (sign)
+        panel_read(RT_DIR "/decoder.speedlimit", when, sizeof(when));
+    g_sn.always = !strncmp(when, "always", 6);
     sn_readback_poll(sign);
     g_sn.sign = sign;
     g_sn.on = sn_on;

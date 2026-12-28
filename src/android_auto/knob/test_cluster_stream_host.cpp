@@ -232,6 +232,14 @@ void buildScript(bool brief) {
     step(8, "the phone's own guidance: no sign", nav(8, 250), "limit=50\nalert=1\n");
     // a whole second: the steps after it keep their place in the clock's seconds
     step(10, "Android Auto's sign 50", nav(8, 245, "src=android\n"), "limit=50\nalert=0\n");
+    // the word "always": without a route the sign alone; "both": then nothing
+    step(10, "Always: sign 90 on a route", nav(8, 100, "src=android\n"), "limit=90\nalert=0\n", "always\n");
+    step(10, "Always: sign 90 without a route", "status=0\ntype=0\n", "limit=90\nalert=0\n");
+    step(10, "Always: nothing read, no route", "status=0\ntype=0\n", "limit=0\nalert=0\n");
+    step(10, "Always: sign 70, no nav.state", "-", "limit=70\nalert=0\n");
+    { step(150, "Always: the iDrive navigation draws, no route", "-", "limit=70\nalert=0\n"); g_script.back().foreign = true; }
+    step(80, "Always: the sign after the iDrive navigation", "-", "limit=70\nalert=0\n");
+    step(10, "On route: sign 70 without a route", "-", "limit=70\nalert=0\n", "both\n");
     step(8, "word gone", nav(8, 240, "src=screen\n"), "limit=50\nalert=1\n", "-");
     // a destination reached (BMW's view for kArrivedMs), then the next manoeuvre
     step(8, "destination, 200 m", nav(39, 200), "-");
@@ -473,7 +481,7 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
     if (!f) return;
     char* line = 0; size_t cap = 0;   // a road sign picture's line is some 10 KB
     std::string label;
-    long lines = 0, polys = 0, badPolys = 0, texts = 0, shows = 0, hides = 0, strayPolys = 0, factoryArrows = 0, android = 0, own = 0;
+    long lines = 0, polys = 0, badPolys = 0, texts = 0, shows = 0, hides = 0, strayPolys = 0, factoryArrows = 0, android = 0, own = 0, free1 = 0, free2 = 0, freeOff = 0, hideNone = 0, hideOff = 0, yields = 0, yieldDrawn = 0, yieldBack = 0;
     bool sawEnd = false;
     // a plain 6WA's near roundabout: BMW's own (its ring's red, fill colour 02) for Waze's picture with the way out,
     // ours (grey arcs, the number in the middle: no red) for one with its exit's number
@@ -492,6 +500,11 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
             if (label.find("sign") == std::string::npos && label.find("alert") == std::string::npos) ++strayPolys;
             if (label.find("Android Auto's sign") == 0) ++android;
             if (label.find("the phone's own guidance") == 0) ++own;
+            if (label == "Always: sign 90 without a route\n") ++free1;
+            if (label == "Always: sign 70, no nav.state\n") ++free2;
+            if (label.find("On route: sign 70") == 0) ++freeOff;
+            if (label.find("Always: the iDrive") == 0) ++yieldDrawn;
+            if (label.find("Always: the sign after") == 0) ++yieldBack;
             // the seven points of BMW's own arrow in the cluster of a 6WA with a HUD (F34, factory navigation, discussion 69)
             if (d.size() > 1 && (d[1] == 0x05 || d[1] == 0x06) &&
                 strstr(line, "00 57 00 23 00 72 00 3E 00 63 00 3E 00 63 00 70 00 4B 00 70 00 4B 00 3E 00 3C 00 3E")) ++factoryArrows;
@@ -502,7 +515,12 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
         }
         if (fkt == 0x210) ++texts;
         // the guidance area, on the cluster or (a HUD in auto mode leaves the cluster free) its HUD
-        if (fkt == 0x204 && (inst == 0 || inst == 2) && d.size() == 3 && ((d[0] << 8) | d[1]) == area) (d[2] ? shows : hides)++;
+        if (fkt == 0x204 && (inst == 0 || inst == 2) && d.size() == 3 && ((d[0] << 8) | d[1]) == area) {
+            (d[2] ? shows : hides)++;
+            if (label.find("Always: the iDrive") == 0) ++yields;   // any switch of the area: BMW's drawing in it would go
+            if (!d[2] && label.find("Always: nothing read") == 0) ++hideNone;
+            if (!d[2] && label.find("On route: sign 70") == 0) ++hideOff;
+        }
     }
     free(line);
     fclose(f);
@@ -514,6 +532,10 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
     if (shapes) check(who + ": manoeuvres drawn", polys > 100);
     else check(who + ": without the shape files no manoeuvre is drawn", strayPolys == 0);
     if (!shapes && area == 0x01) check(who + ": the sign with Android Auto, none with an iPhone's own guidance", android > 0 && !own);
+    if (area == 0x01) check(who + ": always, the sign without a route, with or without nav.state", free1 > 0 && free2 > 0);
+    if (area == 0x01) check(who + ": always, nothing drawn and BMW's area left alone while the iDrive navigation draws, the sign back after it",
+                            !yieldDrawn && !yields && yieldBack > 0);
+    check(who + ": always, hidden while no limit is read; on route, hidden without one", hideNone > 0 && hideOff > 0 && !freeOff);
     if (shapes && (s.kind == host::kInCluster || s.kind == host::kSizeOnly || s.kind == host::kSizeStays || s.kind == host::kSizeAsked)) check(who + ": BMW's arrow where its own navigation draws it", factoryArrows > 0);
     if (shapes && (!strcmp(s.name, "6wa") || !strcmp(s.name, "6wa-hud05"))) {
         check(who + ": near, a roundabout's picture with the way out is BMW's, for each of the three ways", redPicture.size() == 3);
@@ -529,7 +551,7 @@ struct Area15 { int asked, asked17, plainDist, colourDist, plainAfterColour, wro
 static Area15 area15(const std::string& path) {
     Area15 r; r.asked = r.asked17 = r.plainDist = r.colourDist = r.plainAfterColour = r.wrongAt = r.badges = r.right = r.small = r.overBar = 0; r.left = r.barLeft = 999;
     int full = 999, shown = 999;   // the left edge of the picture being drawn, and of the one swapped in
-    bool bar = false;
+    bool bar = false, cleared = false;
     FILE* f = fopen(path.c_str(), "r");
     if (!f) return r;
     char* line = 0; size_t cap = 0; bool tail = false;
@@ -553,7 +575,10 @@ static Area15 area15(const std::string& path) {
         }
         // the sign reaches x 1, the alert alone x 21; anything between is a smaller sign
         if (!strncmp(line, "20E ", 4) && (strstr(line, "82/00: 00 04 00 05") || strstr(line, "82/00: 00 05 00 04"))) { shown = full; full = 999; if (shown > 1 && shown < 20) ++r.small; }
-        if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 01 00")) shown = 999;   // hidden and emptied
+        if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 01 00")) shown = 999;
+        if (!strncmp(line, "220 ", 4) && strstr(line, "82/00: 00 04\n")) cleared = true;   // both emptied: shown anew
+        else if (cleared && !strncmp(line, "220 ", 4) && strstr(line, "82/00: 00 05\n")) shown = 999;
+        else cleared = false;   // hidden and emptied
         if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 13 0")) bar = strstr(line, "82/00: 00 13 01") != 0;
         if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 13 01")) r.barLeft = std::min(r.barLeft, shown);
         // asked together with it while the function list is not known

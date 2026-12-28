@@ -1167,19 +1167,21 @@ void readSpeed(Nav& n) {
     fclose(f);
     if (n.speedLimit < 5 || n.speedLimit > 160) n.speedLimit = 0;
 }
-// where they show: decoder.speedlimit's word, cluster or hud; empty (the old checkbox) or anything else is both. Read
-// again only when the file's time or size changes.
+// where they show: decoder.speedlimit's word, cluster or hud; empty (the old checkbox) or anything else is both. "always":
+// both, and without a route too (g_speedAlways). Read again only when the file's time or size changes.
 enum { kSpeedOff = 0, kSpeedCluster = 1, kSpeedHud = 2, kSpeedBoth = 3 };
+bool g_speedAlways = false;
 int speedWhere() {
     static long long seen = -2; static int where = kSpeedOff;
     struct stat st;
     const long long key = stat(kSpeedFlag, &st) == 0 ? (long long)st.st_mtime * 4096 + (st.st_size & 4095) : -1;
     if (key == seen) return where;
-    seen = key; where = kSpeedOff;
+    seen = key; where = kSpeedOff; g_speedAlways = false;
     if (FILE* f = key >= 0 ? fopen(kSpeedFlag, "r") : 0) {
         char w[16] = "";
         if (fscanf(f, "%15s", w) != 1) w[0] = 0;
         fclose(f);
+        g_speedAlways = !strcmp(w, "always");
         where = !strcmp(w, "cluster") ? kSpeedCluster : !strcmp(w, "hud") ? kSpeedHud : kSpeedBoth;
     }
     return where;
@@ -2307,7 +2309,16 @@ int main(int argc, char** argv) {
             n.road = ((t - t0) / 20000) % 2 ? "B 40 Fulda" : "A 66 Frankfurt";   // shield changes every 20 s
             n.lanes = "1o,1o,3h,3h"; n.speedLimit = 50;
         } else haveNav = readNav(n);
-        const bool fresh = haveNav && time(0) - n.mtime < 15;   // the phone updates the position about every second while it guides
+        bool fresh = haveNav && time(0) - n.mtime < 15;   // the phone updates the position about every second while it guides
+        // decoder.speedlimit "always": without a route the sign alone, as an unknown icon with no distance and no street
+        if (!demo && !liveDemo && speedWhere() && g_speedAlways && !(fresh && (n.status == 1 || n.status == 3))) {
+            Nav s = Nav();
+            readSpeed(s);
+            if (s.speedLimit > 0 || s.alert) {
+                n = s; n.status = 1; n.type = n.type2 = -1; n.dist = -1; n.mtime = (long)time(0);
+                haveNav = fresh = true;
+            }
+        }
         const bool bmw = t < g_bmwUntil;
         if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
         const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || liveDemo || aaRunning()) &&

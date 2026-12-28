@@ -16,6 +16,8 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   lower part of the picture is copied for it, once that is found to work in your car: host.
 - **A bigger speed limit sign on the 6WA-full's colour head-up display**, in a real sign's colours: a dark red ring, a white disc
   and black digits. It keeps one size and one place left of the arrow; BMW's distance bar is hidden while it shows: host.
+- **Show speed limit has three choices**: Off, On route, and Always, which shows the sign without a route too (Android Auto). It stays
+  out of the iDrive navigation's drawing: host, emulator.
 - **6WA clusters need no option files any more.** The plug-in finds out by itself which one it is (6WA-extended or
   6WA-full), where it sits on the MOST bus and whether the guidance is on the HUD. Your files still work, and
   `cluster-f15-hud-off` and `guidance-active-off` switch the new part off (logisk, #304): car (F10 and X3 F25 with

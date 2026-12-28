@@ -1576,13 +1576,14 @@ void hudSign(int limit, bool alert) {
 }
 // the palette numbers 0x00..0x1F as 32 squares, 8 a row from the top left, 26 x 36 each with 2 px between (227 x 161:
 // a 6WA's wide area): --palette, and the Cluster page's colour test (owner 2026-12-19: each colour by day and by night)
-void paletteSquares(unsigned inst) {
+void paletteSquares(unsigned inst, int page = 0) {   // page 0: 0x00..0x1F; 1..4: 64 each, small enough for a colour HUD (177 x 115)
     lineWidth(inst, 0);
     g_inst = inst; g_item = 0;
-    for (int c = 0; c < 32; ++c) {
-        const int x0 = (c % 8) * 28, y0 = (c / 8) * 40;
-        colour(inst, (uint8_t)c);
-        std::vector<Pt> r; r.push_back(P(x0, y0)); r.push_back(P(x0 + 25, y0)); r.push_back(P(x0 + 25, y0 + 35)); r.push_back(P(x0, y0 + 35));
+    const int n = page ? 64 : 32, w = page ? 22 : 28, h = page ? 14 : 40;
+    for (int c = 0; c < n; ++c) {
+        const int x0 = (c % 8) * w, y0 = (c / 8) * h, x1 = x0 + w - 3, y1 = y0 + h - (page ? 3 : 5);
+        colour(inst, (uint8_t)(page ? (page - 1) * 64 + c : c));
+        std::vector<Pt> r; r.push_back(P(x0, y0)); r.push_back(P(x1, y0)); r.push_back(P(x1, y1)); r.push_back(P(x0, y1));
         polyline(r, 3);
     }
 }
@@ -2274,6 +2275,7 @@ int main(int argc, char** argv) {
         const bool liveDemo = !demo && g_demo.mode != 0;
         if (liveDemo && g_demo.mode == 3) {   // the colour test: guiding, without a manoeuvre, distance or street
             n = Nav(); haveNav = true; n.mtime = (long)time(0);
+            n.exitNo = g_demo.exitNo >= 1 && g_demo.exitNo <= 4 ? g_demo.exitNo : 0;   // "exitno=": the page
             n.status = 1; n.type = kColourTest; n.type2 = -1; n.dist = -1; n.hasAngle = false; n.angle = 0;
         } else if (liveDemo && g_demo.mode == 2) {   // exactly what the page set
             n = Nav(); haveNav = true; n.mtime = (long)time(0);
@@ -2592,8 +2594,8 @@ int main(int argc, char** argv) {
                     if (big == kColourTest) {
                         g_tuneXf = false;
                         clearInst(nextBuf);
-                        paletteSquares(nextBuf);
-                        printf("[cluster] colour test: 0x00..0x1F, 8 a row from the top left\n");
+                        paletteSquares(nextBuf, n.exitNo);
+                        printf("[cluster] colour test: %d colours from 0x%02X, 8 a row from the top left\n", n.exitNo ? 64 : 32, n.exitNo ? (n.exitNo - 1) * 64 : 0);
                     } else {
                         gv::Items v, numberOn;   // numberOn: the far view's small symbol, or the near view's items
                         bool ringNumber = false;    // a near roundabout: our ring, the number in its middle (ownRing)

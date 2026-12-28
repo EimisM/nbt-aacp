@@ -397,59 +397,78 @@ static void test_pulse(void)
     check("pulse: a disc top right read (the map)", run_pulse(1100, 90, 40, "50", 17, 34, 3, 0) == 50);
 }
 
-/* Waze's sign on Android Auto (a car's screen photographed, 2026-12-27): low on the right of its map, over the speed's
- * dark circle, a thin strong red ring, small grey digits; antialiased, at a part of a pixel (cx, cy) */
-static int run_waze_android(double cx, double cy, double r, double ring_w, const uint8_t red[3], const uint8_t bg[3],
-                            int font, const char* text)
+/* Waze's map on Android Auto (a car's screen photographed, 2026-12-27: 1280 x 480, the sign at 748,378, r 25; the speed's
+ * circle at 733,425, r 38, under it): the sign has a thin strong red ring and small grey digits; antialiased, at a part
+ * of a pixel (cx, cy) */
+struct waze_sign {
+    double cx, cy, r, ring_w;
+    const uint8_t* red;
+    const char* text;
+    const uint8_t* circle;   /* the speed's circle's colour, 0: none, a sign elsewhere */
+    int side;                /* its middle: -1 left of the sign's, 1 right */
+};
+
+static void draw_waze_sign(uint8_t* rgb, int w, int h, const struct waze_sign* g)
 {
-    static const uint8_t kWhite[3] = { 255, 255, 255 }, kCircle[3] = { 60, 60, 62 };
-    const int w = 400, h = 480, ink = 70;   /* the right of its map: 400 wide is quicker */
-    uint8_t* rgb = (uint8_t*)malloc((size_t)w * (size_t)h * 3);
+    static const uint8_t kWhite[3] = { 255, 255, 255 };
+    const double ex = g->cx + g->side * 0.6 * g->r, ey = g->cy + 1.88 * g->r, er = 1.52 * g->r;
     uint8_t* glyph = (uint8_t*)malloc((size_t)w * (size_t)h * 3);
     memset(glyph, 250, (size_t)w * (size_t)h * 3);
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
-            uint8_t* p = rgb + (y * w + x) * 3;
-            memcpy(p, bg, 3);
-            if (fabs(x - cx) > 60 || fabs(y - cy) > 100)
+            if (fabs(x - g->cx) > 80 || fabs(y - g->cy) > 110)
                 continue;
+            uint8_t* p = rgb + (y * w + x) * 3;
             int sum[3] = { 0, 0, 0 };
             for (int s = 0; s < 64; ++s) {
-                const double dx = x + (s % 8 + 0.5) / 8 - cx, dy = y + (s / 8 + 0.5) / 8 - cy;
-                const double d = sqrt(dx * dx + dy * dy);
-                const uint8_t* c = d < r - ring_w ? kWhite : d < r ? red :
-                                   (dx + 8) * (dx + 8) + (dy - 50) * (dy - 50) < 38 * 38 ? kCircle : bg;
+                const double sx = x + (s % 8 + 0.5) / 8, sy = y + (s / 8 + 0.5) / 8;
+                const double d = sqrt((sx - g->cx) * (sx - g->cx) + (sy - g->cy) * (sy - g->cy));
+                const uint8_t* c = d < g->r - g->ring_w ? kWhite : d < g->r ? g->red :
+                                   g->circle && (sx - ex) * (sx - ex) + (sy - ey) * (sy - ey) < er * er ? g->circle : p;
                 for (int k = 0; k < 3; ++k) sum[k] += c[k];
             }
             for (int k = 0; k < 3; ++k) p[k] = (uint8_t)(sum[k] / 64);
         }
-    const int n = (int)strlen(text), dh = (int)(r * 0.58 + 0.5), dw = (int)(dh * (n > 2 ? 0.55 : 0.62) + 0.5);
-    int x0 = (int)(cx - (n * dw + (n - 1) * 2) / 2.0);
+    const int n = (int)strlen(g->text), dh = (int)(g->r * 0.58 + 0.5), dw = (int)(dh * (n > 2 ? 0.55 : 0.62) + 0.5);
+    int x0 = (int)(g->cx - (n * dw + (n - 1) * 2) / 2.0);
     for (int i = 0; i < n; ++i, x0 += dw + 2)
-        draw_glyph(glyph, w, h, font, text[i] - '0', x0, (int)(cy - dh / 2.0), dw, dh);
+        draw_glyph(glyph, w, h, 0, g->text[i] - '0', x0, (int)(g->cy - dh / 2.0), dw, dh);
     for (int i = 0; i < w * h * 3; ++i)
-        if (glyph[i] < 250) rgb[i] = (uint8_t)(255 - (255 - ink) * (250 - glyph[i]) / 232);
+        if (glyph[i] < 250) rgb[i] = (uint8_t)(255 - (255 - 70) * (250 - glyph[i]) / 232);
+    free(glyph);
+}
+
+/* the limit read off a map of colour bg with one sign or two (other may be 0) */
+static int run_waze_android(const uint8_t bg[3], const struct waze_sign* sign, const struct waze_sign* other)
+{
+    const int w = 400, h = 480;   /* the right of its map: 400 wide is quicker */
+    uint8_t* rgb = (uint8_t*)malloc((size_t)w * (size_t)h * 3);
+    for (int i = 0; i < w * h * 3; ++i) rgb[i] = bg[i % 3];
+    if (sign) draw_waze_sign(rgb, w, h, sign);
+    if (other) draw_waze_sign(rgb, w, h, other);
     struct yuv_frame f = frame_alloc(w, h);
     rgb_to_yuv420(rgb, &f);
     int alert = 0;
     const int sp = sli_analyze_yuv_aspect(f.y, f.w, f.u, f.v, f.w / 2, f.w, f.h, 256, &alert);
     frame_free(&f);
-    free(glyph);
     free(rgb);
     return sp;
 }
 
+static const uint8_t kAaReds[3][3] = { { 235, 90, 50 }, { 255, 59, 48 }, { 220, 30, 40 } };
+static const uint8_t kAaBgs[3][3] = { { 120, 205, 120 }, { 60, 70, 85 }, { 235, 235, 230 } };
+static const uint8_t kAaCircle[3] = { 92, 86, 78 };
+
 /* it stands still there: a place between the pixels that does not read would never read */
 static void test_waze_android(void)
 {
-    static const uint8_t kReds[3][3] = { { 235, 90, 50 }, { 255, 59, 48 }, { 220, 30, 40 } };
-    static const uint8_t kBgs[3][3] = { { 120, 205, 120 }, { 60, 70, 85 }, { 235, 235, 230 } };
     static const char* const kTexts[] = { "20", "50", "90", "130" };
     int missed = 0, wrong = 0;
     for (int i = 0; i < 3 * 3 * 4 * 4 * 3; ++i) {
         const int c = i % 3, b = i / 3 % 3, t = i / 9 % 4, at = i / 36 % 4, size = i / 144;
-        const int sp = run_waze_android(318.3 + at * 0.37, 344.2 + at * 0.61, 24 + size, 2.6 + size * 0.5, kReds[c],
-                                        kBgs[b], 0, kTexts[t]);
+        const struct waze_sign g = { 318.3 + at * 0.37, 374.2 + at * 0.61, 24 + size, 2.6 + size * 0.5, kAaReds[c],
+                                     kTexts[t], kAaCircle, i % 2 ? 1 : -1 };
+        const int sp = run_waze_android(kAaBgs[b], &g, 0);
         missed += !sp;
         wrong += sp && sp != atoi(kTexts[t]);
     }
@@ -458,27 +477,38 @@ static void test_waze_android(void)
     check("Waze's sign on Android Auto: no other limit read", !wrong);
 }
 
-/* Android Auto (sli_android): the ring anywhere in the picture, neither the pulse nor the alert, whose places are
- * CarPlay's */
+/* a second sign on the map, as Waze's "Reduced speed limit" alert may show one (valinet, PR 387; where is not known):
+ * only the one on the speed's circle is the limit, also while the alert's reads better or is the only one */
+static void test_waze_android_alert(void)
+{
+    static const double kAt[6][2] = { { 90, 60 }, { 200, 60 }, { 90, 250 }, { 200, 300 }, { 90, 420 }, { 180, 420 } };
+    int taken = 0, missed = 0, alone = 0;
+    for (int i = 0; i < 6 * 3 * 3 * 3; ++i) {
+        const int at = i % 6, c = i / 6 % 3, b = i / 18 % 3, size = i / 54;
+        const struct waze_sign limit = { 318.3, 374.2, 25, 3, kAaReds[c], "90", kAaCircle, -1 };
+        const struct waze_sign alert = { kAt[at][0], kAt[at][1], 25 + size * 8, 3 + size, kAaReds[c], "50", 0, 0 };
+        const int sp = run_waze_android(kAaBgs[b], &limit, &alert);
+        taken += sp == 50;
+        missed += !sp;
+        alone += run_waze_android(kAaBgs[b], 0, &alert) != 0;
+    }
+    if (taken || missed || alone) printf("     of 162: %d the alert's, %d missed, %d the alert's alone\n", taken, missed, alone);
+    check("Android Auto, two signs: never the alert's", !taken);
+    check("Android Auto, two signs: the limit still read", !missed);
+    check("Android Auto, the alert's sign alone: no limit", !alone);
+}
+
+/* Android Auto (sli_android): neither the pulse nor the alert badge, whose places are CarPlay's */
 static void test_android(void)
 {
-    static const int kSpeeds[] = { 30, 50, 70, 90, 110, 130 };
-    static const uint8_t kDayBg[3] = { 235, 235, 230 }, kNightBg[3] = { 30, 34, 42 };
+    static const uint8_t kDayBg[3] = { 235, 235, 230 };
     static const uint8_t kWazePink[3] = { 247, 113, 112 };   /* its ring on CarPlay */
     check("CarPlay: a ring low on the left not read",
           run_sign(1280, 480, 180, 400, 24, 24, 5, 0, kDayBg, kWazePink, 0, "50", 9, 19, 2, 256) == 0);
     sli_android = 1;
-    for (size_t i = 0; i < sizeof(kSpeeds) / sizeof(kSpeeds[0]); ++i) {
-        char txt[8], label[64];
-        snprintf(txt, sizeof(txt), "%d", kSpeeds[i]);
-        const int dw = kSpeeds[i] >= 100 ? 7 : 9;
-        snprintf(label, sizeof(label), "Android Auto %d, low on the left", kSpeeds[i]);
-        check(label, run_sign(1280, 480, 180, 400, 24, 24, 5, 0, kDayBg, kWazePink, 0, txt, dw, 19, 2, 256) == kSpeeds[i]);
-        snprintf(label, sizeof(label), "Android Auto %d, top right, night", kSpeeds[i]);
-        check(label, run_sign(1280, 480, 1183, 55, 24, 24, 5, 0, kNightBg, kWazePink, 0, txt, dw, 19, 2, 256) == kSpeeds[i]);
-    }
     check("Android Auto: a red disc is no sign", run_pulse(1100, 90, 40, "50", 17, 34, 3, 0) == 0);
     test_waze_android();
+    test_waze_android_alert();
     sli_android = 0;
 }
 

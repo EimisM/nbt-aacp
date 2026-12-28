@@ -58,10 +58,11 @@ static int sli_is_white(int y, int u, int v)
 }
 
 /* 1: Android Auto's picture. Waze has its sign low on the right of its map there, over the speed (a car's screen
- * photographed, 2026-12-27), so the ring is looked for in the whole picture; neither the pulse nor the alert, which are
- * found by their place on CarPlay (red with white digits low on the map read as a limit, and Android Auto's bar of app
- * icons is where the alert is looked for). Its ring is thin (3 px of 25) and its digits small: the ring is looked for a
- * little further out too, and ink only within 0.82 of the disc, clear of the ring's edge */
+ * photographed, 2026-12-27), so the ring is looked for in the lower half, and only the one on the speed's circle counts
+ * (sli_on_speed); neither the pulse nor the alert, which are found by their place on CarPlay (red with white digits low
+ * on the map read as a limit, and Android Auto's bar of app icons is where the alert is looked for). Its ring is thin
+ * (3 px of 25) and its digits small: the ring is looked for a little further out too, and ink only within 0.82 of the
+ * disc, clear of the ring's edge */
 static int sli_android;
 
 /* Clamped bilinear sample of Y plane at 1/16th pixel precision */
@@ -761,6 +762,45 @@ static int sli_read_pulse(const uint8_t* yp, int ystride, const uint8_t* up, con
 #undef SLI_RED
 #undef SLI_WHITE
 
+/* Android Auto: 1 when the ring (cx, cy, rx, ry) sits on the circle Waze shows the speed in: its middle 0.6 r beside the
+ * ring's (left on the car's screen, right taken too) and 1.88 r under it, 1.52 r wide. One colour all along the lower
+ * half of its edge, whatever it is, and another one outside. Not so for a sign elsewhere on the map, as Waze's "Reduced
+ * speed limit" alert may show one. */
+static int sli_on_speed(const uint8_t* yp, int ystride, const uint8_t* up, const uint8_t* vp, int uvstride, int w, int h,
+                        int cx, int cy, int rx, int ry)
+{
+    for (int side = -1; side <= 1; side += 2) {
+        const int ex = cx + side * rx * 60 / 100, ey = cy + ry * 188 / 100;
+        int c[2][9][3], n[2] = { 0, 0 };   /* inside, outside: Y, U, V at 9 angles from right over the bottom to left */
+        for (int out = 0; out < 2; ++out)
+            for (int a = 0; a <= 8; ++a) {
+                const int pct = out ? 182 : 129;   /* 1.2 and 0.85 of its radius */
+                const int px = ex + kSliCos16[a] * rx * pct / (1024 * 100), py = ey + kSliSin16[a] * ry * pct / (1024 * 100);
+                if (px < 0 || px >= w || py < 0 || py >= h)
+                    continue;
+                const int k = n[out]++, uv = (py >> 1) * uvstride + (px >> 1);
+                c[out][k][0] = yp[py * ystride + px];
+                c[out][k][1] = up[uv];
+                c[out][k][2] = vp[uv];
+            }
+        if (n[0] < 9)
+            continue;
+        for (int ref = 0; ref < 9; ++ref) {   /* the circle's colour: one that 8 of the 9 have */
+            int same = 0, other = 0;
+            for (int out = 0; out < 2; ++out)
+                for (int k = 0; k < n[out]; ++k) {
+                    const int d = abs(c[out][k][0] - c[0][ref][0]) + abs(c[out][k][1] - c[0][ref][1]) +
+                                  abs(c[out][k][2] - c[0][ref][2]);
+                    if (!out) same += d <= 16;
+                    else other += d > 16;
+                }
+            if (same >= 8 && other >= 5)
+                return 1;
+        }
+    }
+    return 0;
+}
+
 /* Analyze a YUV 4:2:0 frame with explicit horizontal pixel aspect ratio x_aspect_q8 (256 = 1:1 square pixels,
  * as on all CarPlay resolutions including 1280x480 and 800x480 split800; 410 = 1.6x anamorphic Android Auto) */
 /* 1: the last read's limit was Waze's pulse (the new limit, pulsing as it changes): sli_track shows the alert with it */
@@ -780,7 +820,7 @@ static int sli_analyze_yuv_aspect(const uint8_t* yp, int ystride, const uint8_t*
     int best_speed = 0, best_conf = 0, best_cx = 0, best_cy = 0, best_ry = 0;
     int tried[32][4], ntried = 0;
     const int y1_pct = sli_android ? 100 : sli_y1_pct;
-    const int y_min = 24, y_max = act_h * y1_pct / 100 < act_h - 8 ? act_h * y1_pct / 100 : act_h - 8;
+    const int y_min = sli_android ? act_h / 2 : 24, y_max = act_h * y1_pct / 100 < act_h - 8 ? act_h * y1_pct / 100 : act_h - 8;
     const int x_min = w * sli_x0_pct / 100 > 12 ? w * sli_x0_pct / 100 : 12, x_max = w - 12;
 
     for (int y = y_min; y < y_max; y += 2) {
@@ -903,7 +943,8 @@ static int sli_analyze_yuv_aspect(const uint8_t* yp, int ystride, const uint8_t*
             int conf = 0;
             const int sp = sli_read_circle(yp, ystride, up, vp, uvstride, w, act_h, cx, cy, rx, ry, irx, iry,
                                            x_aspect_q8, &conf);
-            if (sp > 0 && conf > best_conf) {
+            if (sp > 0 && conf > best_conf &&
+                (!sli_android || sli_on_speed(yp, ystride, up, vp, uvstride, w, act_h, cx, cy, rx, ry))) {
                 best_speed = sp;
                 best_conf = conf;
                 best_cx = cx;

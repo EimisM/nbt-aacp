@@ -2475,14 +2475,15 @@ static int sn_readback_low(void* surface, const uint64_t at[4], int sw, int sh, 
     uint8_t* const uv_low = uv + (size_t)sw * (size_t)(first / 2);
     sn_rb_canary_fill(y_low, sw, out_h - first);
     sn_rb_canary_fill(uv_low, sw, (out_h - first) / 2);
-    pthread_mutex_lock(&g_nv_lock);
-    const uint32_t seq = g_car.sem_acq(ch, sem);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {   /* the lock for each one: a picture can be shown in between (ghreyy59, PR 387) */
+        pthread_mutex_lock(&g_nv_lock);
+        const uint32_t seq = g_car.sem_acq(ch, sem);
         g_car.memfetch2d(ch, at[i], flags, (uint32_t)sw, f[i].surf_rows, 0, f[i].first, (uint32_t)sw, f[i].rows,
                          (uint32_t)sw * 2, (f[i].chroma ? uv : y) + f[i].dst);
-    g_car.sem_rel(ch, sem, seq);
-    g_car.kickoff(ch);
-    pthread_mutex_unlock(&g_nv_lock);
+        g_car.sem_rel(ch, sem, seq);
+        g_car.kickoff(ch);
+        pthread_mutex_unlock(&g_nv_lock);
+    }
     return sn_rb_canary_written(y_low, sw, out_h - first) && sn_rb_canary_written(uv_low, sw, (out_h - first) / 2);
 }
 

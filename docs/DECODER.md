@@ -229,7 +229,8 @@ its parameters (offset 0x0c) without any copy on the CPU. With `--hw`:
     `NVVAVideoSurfaceGetBits` mode 0 (NV12 via `memcpy`, ~58 ms) + cached-RAM de-interleave into `g_sn.uv` (< 0.5 ms;
     car 2026-12-16 showed mode 1 YV12 took 129 ms because `libnmsdk` `0x6e440` does byte-by-byte reads from the
     uncached GPU staging buffer);
-  - Android Auto's sign: only the picture's last 264 of 480 rows, all the reader looks at, luma and colour, with four `nvvaMemfetch2D` calls
+  - Android Auto's sign: only the picture's last 264 of 480 rows, all the reader looks at, luma and colour, with four `nvvaMemfetch2D` calls,
+    `g_nv_lock` taken for each so that pictures are shown in between
     (507 KB; about 35 ms by the figures above, not measured in a car). The colour's addresses come from
     `_NVVAVideoSurfaceGetLayout`. Once for a surface size, after a whole copy, `sn_low_check` fetches a 64x64 piece and
     then the rows and compares them with that copy; if they differ, or a later one fails, the whole picture is copied

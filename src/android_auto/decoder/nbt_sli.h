@@ -762,38 +762,49 @@ static int sli_read_pulse(const uint8_t* yp, int ystride, const uint8_t* up, con
 #undef SLI_RED
 #undef SLI_WHITE
 
-/* Android Auto: 1 when the ring (cx, cy, rx, ry) sits on the circle Waze shows the speed in: its middle 0.6 r beside the
- * ring's (left on the car's screen, right taken too) and 1.88 r under it, 1.52 r wide. One colour all along the lower
- * half of its edge, whatever it is, and another one outside. Not so for a sign elsewhere on the map, as Waze's "Reduced
- * speed limit" alert may show one. */
+/* Android Auto: 1 when the ring (cx, cy, rx, ry) sits on the circle Waze shows the speed in: its middle 0.62 r beside the
+ * ring's (left on the car's screen, right taken too) and 1.95 r under it, 1.54 r wide (Waze 5.30's picture, 2026-12-28).
+ * One colour all along the lower half of its edge, whatever it is, and another one outside or, white on the day map's
+ * white, the grey line of its shadow in between. Not so for a sign elsewhere on the map, as Waze's "Reduced speed limit"
+ * alert may show one. */
 static int sli_on_speed(const uint8_t* yp, int ystride, const uint8_t* up, const uint8_t* vp, int uvstride, int w, int h,
-                        int cx, int cy, int rx, int ry)
+                        int cx, int cy, int rx, int ry, int x_aspect_q8)
 {
+    if (ry < (2 * rx + 1) * x_aspect_q8 / 512)   /* the ring's height reads a pixel or two short; never less than its width */
+        ry = (2 * rx + 1) * x_aspect_q8 / 512;
+    const int rx_q8 = ry * 65536 / x_aspect_q8;   /* its width from it, in 1/256 px: 16 of them squeezed, too few to go by */
     for (int side = -1; side <= 1; side += 2) {
-        const int ex = cx + side * rx * 60 / 100, ey = cy + ry * 188 / 100;
-        int c[2][9][3], n[2] = { 0, 0 };   /* inside, outside: Y, U, V at 9 angles from right over the bottom to left */
-        for (int out = 0; out < 2; ++out)
+        const int ex = cx + side * rx_q8 * 62 / 25600, ey = cy + ry * 195 / 100;
+        int c[11][9][3], in[11][9] = { { 0 } }, n = 0;   /* inside, then outwards: Y, U, V at 9 angles from right over the bottom to left */
+        for (int o = 0; o < 11; ++o)
             for (int a = 0; a <= 8; ++a) {
-                const int pct = out ? 182 : 129;   /* 1.2 and 0.85 of its radius */
-                const int px = ex + kSliCos16[a] * rx * pct / (1024 * 100), py = ey + kSliSin16[a] * ry * pct / (1024 * 100);
+                const int pct = o ? 142 + 4 * o : 129;   /* 0.95 to 1.18 of its radius about a pixel apart, and 0.84 */
+                const int px = ex + kSliCos16[a] * (rx_q8 * pct / 25600) / 1024, py = ey + kSliSin16[a] * ry * pct / (1024 * 100);
                 if (px < 0 || px >= w || py < 0 || py >= h)
                     continue;
-                const int k = n[out]++, uv = (py >> 1) * uvstride + (px >> 1);
-                c[out][k][0] = yp[py * ystride + px];
-                c[out][k][1] = up[uv];
-                c[out][k][2] = vp[uv];
+                const int uv = (py >> 1) * uvstride + (px >> 1);
+                in[o][a] = 1;
+                n += !o;
+                c[o][a][0] = yp[py * ystride + px];
+                c[o][a][1] = up[uv];
+                c[o][a][2] = vp[uv];
             }
-        if (n[0] < 9)
+        if (n < 9)
             continue;
         for (int ref = 0; ref < 9; ++ref) {   /* the circle's colour: one that 8 of the 9 have */
+            /* Waze's night circle, a dark grey, is close to its night map's dark blue: 12 to 18 apart */
+            const int faint = c[0][ref][0] < 70 && abs(c[0][ref][1] - 128) + abs(c[0][ref][2] - 128) <= 6;
             int same = 0, other = 0;
-            for (int out = 0; out < 2; ++out)
-                for (int k = 0; k < n[out]; ++k) {
-                    const int d = abs(c[out][k][0] - c[0][ref][0]) + abs(c[out][k][1] - c[0][ref][1]) +
-                                  abs(c[out][k][2] - c[0][ref][2]);
-                    if (!out) same += d <= 16;
-                    else other += d > 16;
+            for (int a = 0; a < 9; ++a) {
+                int edge = 0;
+                for (int o = 0; o < 11; ++o) {
+                    const int d = !in[o][a] ? 0 : abs(c[o][a][0] - c[0][ref][0]) + abs(c[o][a][1] - c[0][ref][1]) +
+                                                  abs(c[o][a][2] - c[0][ref][2]);
+                    if (!o) same += d <= 16;
+                    else edge |= d > (faint ? 9 : 16);
                 }
+                other += edge;
+            }
             if (same >= 8 && other >= 5)
                 return 1;
         }
@@ -914,6 +925,8 @@ static int sli_analyze_yuv_aspect(const uint8_t* yp, int ystride, const uint8_t*
             while (yb2 + 1 < act_h - 4 && yb2 - cy0 <= max_ry + 12 &&
                    sli_is_red(yp[(yb2 + 1) * ystride + cx], up[((yb2 + 1) >> 1) * uvstride + (cx >> 1)], vp[((yb2 + 1) >> 1) * uvstride + (cx >> 1)]))
                 ++yb2;
+            if (sli_android && yb2 - yb_in > yt_in - yt2 + 1)   /* the speed's circle is red too: the ring ends as at its top */
+                yb2 = yb_in + yt_in - yt2;
             const int cy = (yt2 + yb2) / 2;
             const int ry = (yb2 - yt2) / 2;
             const int iry = (yb_in - yt_in) / 2;
@@ -943,8 +956,11 @@ static int sli_analyze_yuv_aspect(const uint8_t* yp, int ystride, const uint8_t*
             int conf = 0;
             const int sp = sli_read_circle(yp, ystride, up, vp, uvstride, w, act_h, cx, cy, rx, ry, irx, iry,
                                            x_aspect_q8, &conf);
-            if (sp > 0 && conf > best_conf &&
-                (!sli_android || sli_on_speed(yp, ystride, up, vp, uvstride, w, act_h, cx, cy, rx, ry))) {
+            int placed = !sli_android;
+            /* squeezed (800x480 full width), the ring reads up to 2 px short both ways: larger ones tried too */
+            for (int more = 0; sp > 0 && conf > best_conf && !placed && more <= (x_aspect_q8 > 256 ? 2 : 0); ++more)
+                placed = sli_on_speed(yp, ystride, up, vp, uvstride, w, act_h, cx, cy, rx, ry + more, x_aspect_q8);
+            if (sp > 0 && conf > best_conf && placed) {
                 best_speed = sp;
                 best_conf = conf;
                 best_cx = cx;

@@ -134,7 +134,7 @@ void drop(const std::string& path) { unlink(real(path.c_str()).c_str()); g_mtime
 const char* const kPkg = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
 const char* const kNavFile = "/fs/ram3/nbt-aa-native/nav.state";
 const char* const kSpeedFile = "/fs/ram3/nbt-aa-speedlimit";
-struct Step { long at; std::string label, nav, speed, speedWord; bool keepNav, foreign, lights, stale; };
+struct Step { long at; std::string label, nav, speed, speedWord; bool keepNav, foreign, lights, stale; int carUnit; };
 std::vector<Step> g_script;
 size_t g_next = 0;
 long g_end = 0;
@@ -153,6 +153,8 @@ void runScript() {
         if (s.speed == "-") drop(kSpeedFile);
         else if (!s.speed.empty()) put(kSpeedFile, s.speed);
         if (s.lights) put("/fs/ram3/nbt-aa-headlights", "on\n");
+        if (s.carUnit) put("/fs/ram3/nbt-aa-trip", std::string("driving.averageConsumption {\"averageConsumption\":{\"averageConsumption1\":6.7,\"unit\":1}}\n"
+                           "driving.averageSpeed {\"averageSpeed\":{\"averageSpeed1\":42.1,\"averageSpeed2\":42.1,\"unit\":") + (s.carUnit == 2 ? "2" : "1") + "}}\n");
         if (s.stale) g_mtime[kNavFile] = -1;   // an hour old from here on
         if (s.foreign && g_foreign) g_foreign();
     }
@@ -173,7 +175,7 @@ std::string nav(int type, long long dist, const char* extra = "", int unit = 1, 
 }
 void step(long len, const std::string& label, const std::string& navText, const char* speed = "", const char* word = "") {
     Step s; s.at = g_end; s.label = label; s.nav = navText; s.speed = speed; s.speedWord = word;
-    s.keepNav = s.foreign = s.lights = s.stale = false;
+    s.keepNav = s.foreign = s.lights = s.stale = false; s.carUnit = 0;
     g_script.push_back(s);
     g_end += len;
 }
@@ -239,6 +241,11 @@ void buildScript(bool brief) {
     step(10, "Always: sign 70, no nav.state", "-", "limit=70\nalert=0\n");
     { step(150, "Always: the iDrive navigation draws, no route", "-", "limit=70\nalert=0\n"); g_script.back().foreign = true; }
     step(80, "Always: the sign after the iDrive navigation", "-", "limit=70\nalert=0\n");
+    // the unit under the colour HUD's number: the route's, else the car's own (its average speed's)
+    step(10, "The sign's unit: a route in miles", "status=1\ntype=8\ndist_m=3200\ndist_text=2.0\nunit=5\nroad=Main St\nsrc=android\n", "limit=60\nalert=0\n");
+    step(10, "The sign's unit: that route over", "status=0\ntype=0\nunit=5\n", "limit=50\nalert=0\n");
+    step(10, "The sign's unit: no route yet, a car in mph", "status=0\ntype=0\n", "limit=40\nalert=0\n"); g_script.back().carUnit = 2;
+    step(10, "The sign's unit: the car's changed to km/h, the same limit", "status=0\ntype=0\n", "limit=40\nalert=0\n"); g_script.back().carUnit = 1;
     step(10, "On route: sign 70 without a route", "-", "limit=70\nalert=0\n", "both\n");
     step(8, "word gone", nav(8, 240, "src=screen\n"), "limit=50\nalert=1\n", "-");
     // a destination reached (BMW's view for kArrivedMs), then the next manoeuvre
@@ -547,17 +554,19 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
 // again" on (a layout found late must draw what one found at the start draws)
 // badges: the sign's and the alert's points of the colour layout (without the shape files nothing else is drawn there),
 // left and right: how far they reach
-struct Area15 { int asked, asked17, plainDist, colourDist, plainAfterColour, wrongAt, badges, left, right, barLeft, small, overBar; std::string tail; };
+// bottom: the lowest of them; units: at each step "The sign's unit: ...", k or p, the sign's "km/h" or "mph" by its own letter
+struct Area15 { int asked, asked17, plainDist, colourDist, plainAfterColour, wrongAt, badges, left, right, bottom, barLeft, small, overBar; std::string tail, units; };
 static Area15 area15(const std::string& path) {
-    Area15 r; r.asked = r.asked17 = r.plainDist = r.colourDist = r.plainAfterColour = r.wrongAt = r.badges = r.right = r.small = r.overBar = 0; r.left = r.barLeft = 999;
+    Area15 r; r.asked = r.asked17 = r.plainDist = r.colourDist = r.plainAfterColour = r.wrongAt = r.badges = r.right = r.bottom = r.small = r.overBar = 0; r.left = r.barLeft = 999;
     int full = 999, shown = 999;   // the left edge of the picture being drawn, and of the one swapped in
-    bool bar = false, cleared = false;
+    bool bar = false, cleared = false, unit = false;
     FILE* f = fopen(path.c_str(), "r");
     if (!f) return r;
     char* line = 0; size_t cap = 0; bool tail = false;
     while (getline(&line, &cap, f) > 0) {
         if (line[0] == '#' && bar && shown <= 14) ++r.overBar;   // at each step's end: the sign's picture in, the bar on
         if (!strncmp(line, "# guidance again", 16)) tail = true;
+        if (line[0] == '#') unit = !strncmp(line, "# The sign's unit: ", 19);
         const bool q15 = !strncmp(line, "C04 ", 4) && strstr(line, "82/00: 00 15 01");
         if (q15) ++r.asked;
         const bool q17 = !strncmp(line, "C04 ", 4) && strstr(line, "82/00: 00 17 01");
@@ -570,11 +579,15 @@ static Area15 area15(const std::string& path) {
             for (char* p = (char*)poly + 7; *p; ) { char* e; const unsigned long v = strtoul(p, &e, 16); if (e == p) break; d.push_back((unsigned)v); p = e; }
             for (size_t i = 6; i + 3 < d.size(); i += 4) {
                 const int x = (int)(d[i] << 8 | d[i + 1]);
+                r.bottom = std::max(r.bottom, (int)(d[i + 2] << 8 | d[i + 3]));
                 ++r.badges; r.left = std::min(r.left, x); r.right = std::max(r.right, x); full = std::min(full, x);
             }
+            // the letters' own beginnings: a k's stem and its first arm, a p's flat top
+            if (unit && d.size() == 6 + 4 * 13 && d[11] == d[7] + 1 && d[13] == d[9] && d[15] == d[11] && d[17] == d[13] + 3) r.units += 'k';
+            if (unit && d.size() == 6 + 4 * 12 && d[11] == d[7] + 3 && d[13] == d[9] && d[15] == d[11] + 1 && d[17] == d[13] + 1) r.units += 'p';
         }
-        // the sign reaches x 1, the alert alone x 21; anything between is a smaller sign
-        if (!strncmp(line, "20E ", 4) && (strstr(line, "82/00: 00 04 00 05") || strstr(line, "82/00: 00 05 00 04"))) { shown = full; full = 999; if (shown > 1 && shown < 20) ++r.small; }
+        // the sign reaches x 0, the alert alone x 21; anything between is a smaller sign
+        if (!strncmp(line, "20E ", 4) && (strstr(line, "82/00: 00 04 00 05") || strstr(line, "82/00: 00 05 00 04"))) { shown = full; full = 999; if (shown > 0 && shown < 20) ++r.small; }
         if (!strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 01 00")) shown = 999;
         if (!strncmp(line, "220 ", 4) && strstr(line, "82/00: 00 04\n")) cleared = true;   // both emptied: shown anew
         else if (cleared && !strncmp(line, "220 ", 4) && strstr(line, "82/00: 00 05\n")) shown = 999;
@@ -698,9 +711,11 @@ int main(int argc, char** argv) {
     check("the layout found at the start: asked once", found["6wa-f15-found"].asked == 1 && !found["6wa-f15-found"].plainDist);
     const Area15& column = found["6wa-f15-found"];
     check("the colour layout's sign and alert: left of its arrows (x 48), one size, never with BMW's bar (to x 14)",
-          column.badges > 100 && column.left == 1 && column.right < 48 && column.barLeft > 14 && !column.small && !column.overBar);
-    if (column.left != 1 || column.right >= 48 || column.barLeft <= 14 || column.small || column.overBar)
-        printf("     x %d..%d, %d points, bar from %d, %d small, %d over the bar\n", column.left, column.right, column.badges, column.barLeft, column.small, column.overBar);
+          column.badges > 100 && column.left == 0 && column.right < 48 && column.bottom == 115 && column.barLeft > 14 && !column.small && !column.overBar);
+    if (column.left != 0 || column.right >= 48 || column.bottom != 115 || column.barLeft <= 14 || column.small || column.overBar)
+        printf("     x %d..%d, to y %d, %d points, bar from %d, %d small, %d over the bar\n", column.left, column.right, column.bottom, column.badges, column.barLeft, column.small, column.overBar);
+    check("the colour layout's sign: the unit of the route, else the car's own", column.units == "pppk");
+    if (column.units != "pppk") printf("     units %s\n", column.units.c_str());
     const Area15& later = found["6wa-f15-later"];
     check("found later: asked until the answer, not after it", later.asked == 10);
     check("found later: the plain layout first, then the colour one alone", later.plainDist > 0 && later.colourDist > 0 && !later.plainAfterColour);

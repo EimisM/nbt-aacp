@@ -257,6 +257,7 @@ void readDemo() {
 }
 const char* const kSpeedFlag = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/decoder.speedlimit";
 const char* const kSpeedFile = "/fs/ram3/nbt-aa-speedlimit";
+const char* const kTripFile = "/fs/ram3/nbt-aa-trip";   // aa_entry_plugin: the car's own values, one line each (signInMiles)
 // A 6WA whose HUD shows the cluster's own 05/06 (BainHAMMER's F34, mmsa-tech's F25 X3, discussions 67 / 69): with iDrive's
 // HUD navigation on, BMW draws its arrow there at HUD size (F34 trace: the cluster's arrow x 0.59, x 43..75, y 23..68).
 // hud-6wa-05 (set by hand, for HUD navigation kept on) draws the plain 6WA's picture there at the HUD's size (g_xf), by
@@ -1461,19 +1462,52 @@ void vectorDisc(double cx, double cy, double r, uint8_t c, int steps) {
         polyline(s);
     }
 }
-// the sign on the colour layout, as BMW's own: a red rim, a white disc, black digits as high as fit. Its palette is not the
-// 6WA-extended's. An F10's HUD (all 256 colours, photos): with the lights on it turns orange, and only 0x07 stays white;
-// 0x03 is a dark red both ways, 0x09 dark (0x05, red on Rainer Tok's F11, discussion 56, is an orange red there by day and
-// the orange of the rest with the lights on). A black line inside the rim. x 0 and y 115 are still in view. 0x04 at the end
+// the sign on the colour layout, as BMW's own (owner's pictures, 2026-12-29): a red rim, a white disc, black digits and the
+// unit under them. Its palette is not the 6WA-extended's. An F10's HUD (all 256 colours, photos): with the lights on it turns
+// orange, and only 0x07 stays white; 0x03 is a dark red both ways, 0x09 dark (0x05, red on Rainer Tok's F11, discussion 56,
+// is an orange red there by day and the orange of the rest with the lights on). 0x04 at the end
 const uint8_t kFullRed = 0x03, kFullBlack = 0x09, kFullWhite = 0x07;
-void vectorFullSign(double cx, double cy, double r, int limit) {
+// the unit's letters, each one polygon on the whole pixels it is sent in (x, y from the text's top left): 7 px tall, the
+// strokes 1 px as sent and 2 as shown, which leaves 1 px between an m's. "km/h" is 25 px wide, "mph" 20
+struct UnitLetter { char c; int width, points; signed char at[26]; };
+const UnitLetter kUnitLetters[] = {
+    { 'k', 5, 13, { 0,0, 1,0, 1,3, 2,3, 3,2, 4,2, 2,4, 4,6, 3,6, 2,5, 1,5, 1,6, 0,6 } },
+    { 'm', 8, 13, { 0,2, 6,2, 7,3, 7,6, 6,6, 6,3, 4,3, 4,6, 3,6, 3,3, 1,3, 1,6, 0,6 } },
+    { 'p', 5, 12, { 0,2, 3,2, 4,3, 4,5, 3,6, 1,6, 1,5, 3,5, 3,3, 1,3, 1,8, 0,8 } },
+    { '/', 4, 4, { 2,0, 3,0, 1,6, 0,6 } },
+    { 'h', 5, 11, { 0,0, 1,0, 1,2, 3,2, 4,3, 4,6, 3,6, 3,3, 1,3, 1,6, 0,6 } },
+};
+void vectorUnit(const char* text, int x, int y) {
+    for (; *text; ++text)
+        for (size_t k = 0; k < sizeof(kUnitLetters) / sizeof(kUnitLetters[0]); ++k) {
+            const UnitLetter& l = kUnitLetters[k];
+            if (l.c != *text) continue;
+            std::vector<Pt> p;
+            for (int i = 0; i < l.points; ++i) p.push_back(P(x + l.at[2 * i], y + l.at[2 * i + 1]));
+            polyline(p, 3);
+            x += l.width + 1;
+        }
+}
+// the unit the sign is in: the phone's (unit: a route's distances, 4 to 7 are miles, feet and yards), without a route yet
+// the car's own, as its average speed names it (CDS, aa_entry_plugin's file: "unit":1 km/h, 2 mph)
+bool signInMiles(int unit) {
+    if (unit > 0) return unit >= 4;
+    char line[200]; bool miles = false;
+    if (FILE* f = fopen(kTripFile, "r")) {
+        while (fgets(line, sizeof(line), f))
+            if (!strncmp(line, "driving.averageSpeed ", 21)) miles = strstr(line, "\"unit\":2") != 0;
+        fclose(f);
+    }
+    return miles;
+}
+void vectorFullSign(int cx, int cy, int r, int limit, bool miles) {
     vectorDisc(cx, cy, r, kFullRed, 24);
-    vectorDisc(cx, cy, r * 0.82, kFullBlack, 24);
-    vectorDisc(cx, cy, r * 0.78, kFullWhite, 24);
+    vectorDisc(cx, cy, r * 0.85, kFullWhite, 24);
     colour(g_inst, kFullBlack);
     char num[8]; snprintf(num, sizeof(num), "%d", limit);
     const bool three = strlen(num) >= 3;
-    vectorNumber(num, cx, cy, r * (three ? 0.67 : 0.9), three ? 1.9 : 2.1, 0.095);
+    vectorNumber(num, cx, cy - 4, three ? 12.5 : 14, three ? 2.2 : 2.6, 0.075);
+    vectorUnit(miles ? "mph" : "km/h", cx - (miles ? 10 : 12), cy + 7);
     colour(g_inst, kHudWhite);
 }
 void vectorAlert(double cx, double cy, double r, bool colours, int rim = -1, int mark = -1, int fill = -1) {
@@ -1596,9 +1630,9 @@ const int kColourTest = -2;   // nav.type for the colour test: no manoeuvre, pal
 // kOn6waWide: a plain 6WA drawing into 0x09 / 0x0A (g_wide6wa): right of BMW's pictures (they never pass x 142) and
 // left of BMW's bar 0x16 (about x 200..215): x 150..200, in the 6WA's colours: a white disc, a red ring and black digits; the alert
 // under it, white with a red rim and a black mark
-// On the colour layout the sign has all of x 1..47, always at one size: BMW's bar (to x 14) is hidden while it shows
+// On the colour layout the sign has all of x 0..46, always at one size: BMW's bar (to x 14) is hidden while it shows
 enum BadgePlace { kOn6waWide, kOnMirror, kOnColourHud };
-void badges(BadgePlace at, int limit, bool alert) {
+void badges(BadgePlace at, int limit, bool alert, bool miles = false) {
     if (at == kOn6waWide) {
         // x 150..200 (owner 2026-12-18: at x 146 BMW's arrows reaching x 141 touched it; BMW's bar starts about x 200),
         // unless cluster-6wa-tune puts them elsewhere; never moved with the drawing
@@ -1623,8 +1657,10 @@ void badges(BadgePlace at, int limit, bool alert) {
         if (limit > 0) vectorSign(18, 49, 16, limit, false);
         if (alert) vectorAlert(102, 49, 12, false);
     } else {   // y: above a lane row; the arrow's place (from x 48) stays
-        const double r = 23, cx = 24, cy = 114 - r;   // to y 117 its bottom was cut flat (an F10's HUD, photo)
-        if (limit > 0) vectorFullSign(cx, cy, r, limit);
+        // as tall as the speed's digits beside it (45 of these px on the owner's photo) and as near to them as the area goes:
+        // its corner at x 0, y 115, the last still in view (to y 117 its bottom was cut flat; an F10's HUD, photos)
+        const int r = 23, cx = r, cy = 115 - r;
+        if (limit > 0) vectorFullSign(cx, cy, r, limit, miles);
         if (alert) vectorAlert(33, limit > 0 ? cy - r - 12 : 103, 12.2, true);
     }
 }
@@ -2218,7 +2254,7 @@ int main(int argc, char** argv) {
     bool shown = false, barShown = false;
     unsigned cur6waBuf = layout.drawB;   // 6WA: next draw goes into the other buffer, then 20E swaps to it
     int drawn = -1000, drawnExit = 0, drawnLimit = 0, drawnWhere = 0, hudLimit = 0; long long drawnAngle = -999; std::string drawnExits, drawnLanes; int drawnExitNo = 0;
-    bool drawnAlert = false, hudAlert = false;
+    bool drawnAlert = false, drawnMiles = false, hudAlert = false;
     unsigned drawnTune = 0;
     std::string shownStreet = "\x01", shownHudStreet, shown6waStreet = "\x01", shownDist = "\x01", shownUnit = "\x01", shownShield, shownHudShield;
     int lastBar = -1; unsigned lastBmw = 0;
@@ -2314,7 +2350,7 @@ int main(int argc, char** argv) {
         bool fresh = haveNav && time(0) - n.mtime < 15;   // the phone updates the position about every second while it guides
         // decoder.speedlimit "always": without a route the sign alone, as an unknown icon with no distance and no street
         if (!demo && !liveDemo && speedWhere() && g_speedAlways && !(fresh && (n.status == 1 || n.status == 3))) {
-            Nav s = Nav();
+            Nav s = Nav(); s.unit = n.unit;   // the last route's, for the sign's
             readSpeed(s);
             if (s.speedLimit > 0 || s.alert) {
                 n = s; n.status = 1; n.type = n.type2 = -1; n.dist = -1; n.mtime = (long)time(0);
@@ -2576,11 +2612,12 @@ int main(int argc, char** argv) {
                 const std::string& laneText = n.lanes;
                 const int limit = where ? n.speedLimit : 0;   // the demo's 50 too, with the flag
                 const bool alert = n.alert;
+                const bool miles = colourHud && limit > 0 && signInMiles(n.unit);   // may change alone, the limit the same
                 // the badges where the word puts them: with hud-6wa-05 and on the colour HUD these buffers are a HUD's
                 const bool here = (where & (g_hud05 || colourHud ? kSpeedHud : kSpeedCluster)) != 0;
                 const bool changed = big != drawn || ang != drawnAngle || n.exits != drawnExits || exitNumber != drawnExit || laneText != drawnLanes ||
                                      n.exitNo != drawnExitNo ||
-                                     limit != drawnLimit || alert != drawnAlert || where != drawnWhere || kind != drawnKind ||
+                                     limit != drawnLimit || miles != drawnMiles || alert != drawnAlert || where != drawnWhere || kind != drawnKind ||
                                      g_tune.version != drawnTune;
                 if (changed) {
                     g_tuneXf = g_wide6wa;   // cluster-6wa-tune moves and scales what goes into the wide area (polyline)
@@ -2691,7 +2728,7 @@ int main(int argc, char** argv) {
                             }
                             g_xf = false;   // the badges' places are the HUD's own with hud-6wa-05 (kOnMirror)
                             badges(g_hud05 ? kOnMirror : colourHud ? kOnColourHud : kOn6waWide, here ? limit : 0,
-                                   here && alert);
+                                   here && alert, miles);
                             g_inst = kDraw;
                         }
                         g_xf = false;
@@ -2703,7 +2740,7 @@ int main(int argc, char** argv) {
                     g_inst = kDraw;
                     g_tuneXf = false;
                     drawnTune = g_tune.version;
-                    drawn = big; drawnAngle = ang; drawnExits = n.exits; drawnExit = exitNumber; drawnLanes = laneText; drawnLimit = limit; drawnAlert = alert;
+                    drawn = big; drawnAngle = ang; drawnExits = n.exits; drawnExit = exitNumber; drawnLanes = laneText; drawnLimit = limit; drawnMiles = miles; drawnAlert = alert;
                     drawnExitNo = n.exitNo;
                     drawnWhere = where; drawnKind = kind;
                 }

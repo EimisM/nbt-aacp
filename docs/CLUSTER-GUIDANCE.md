@@ -217,9 +217,10 @@ on top of the circle Waze shows the speed in (`sli_on_speed`), so that a second 
 no limit. Read once a second, without the alert and the pulse. In the cluster: on a 6WB in the road sign
 picture 0x18 / 0x19 after the shield; on a 6WA as filled polygons after the picture in its buffers. In the HUD: on a
 6WB's as filled polygons after the arrow on its plane, the sign left of the arrow's box and the alert under it (x 9..45,
-y 34..98 of 176 x 116); with `hud-6wa-05` at 18,49 and 102,49; on the colour HUD at the bottom left, its bottom at y 114: a red rim (0x03), a
-white disc (0x07, white with the lights on too), black digits (0x09), radius 23 at x 24, BMW's bar (to x 14) hidden while the sign shows (the
-triangle colour 0x02). A 6WA drawing into 0x09 / 0x0A has the sign at 168,96 (radius 28, 64 sides: a
+y 34..98 of 176 x 116); with `hud-6wa-05` at 18,49 and 102,49; on the colour HUD in its area's bottom left corner, as near to the speed as the
+area goes and as tall as the speed's digits (radius 23 at 23,92), as BMW's own: a red rim (0x03), a white disc (0x07, white with the
+lights on too), black digits (0x09) and the unit under them, "km/h" or "mph": the route's own (nav.state's `unit`), without a route the
+car's average speed's (`/fs/ram3/nbt-aa-trip`); BMW's bar (to x 14) hidden while the sign shows (the triangle colour 0x02). A 6WA drawing into 0x09 / 0x0A has the sign at 168,96 (radius 28, 64 sides: a
 white disc, a red ring 0x0B, black digits 0x0A) and the alert above it at 168,49 (radius 28), the picture moved 13 right
 and drawn at 80 % (the owner's values from the Cluster page, 2026-12-21; until then the sign at 175,34 r 25, the alert
 at 175,88 r 16, the picture as it comes).

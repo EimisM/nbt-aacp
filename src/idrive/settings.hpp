@@ -194,7 +194,7 @@ const char* const kBmwAbout[]={"Go back to the previous screen in iDrive","Opens
 const char* const kSpeedValues[]={"off","both","always"};
 const char* const kSpeedShown[]={"Off","On route","Always"};
 const char* const kSpeedAbout[]={"Speed limit sign is never shown","Shows Waze's speed limit while a route is guided",
-                                 "In the HUD also without a route, if Waze is on screen"};
+                                 "In the HUD without a route too, Waze on screen"};
 const Choice kChoices[]={{"open-on-connect","Bring session to front",3,1,4000,46,false,kOpenValues,kOpenShown,kOpenShown,kOpenAbout},
                          {"drive-side","Driver side",3,0,4020,48,false,kSideValues,kSideShown,kSideTitles,kSideAbout},
                          {"color-scheme","Suggested Appearance",3,0,4040,49,false,kSchemeValues,kSchemeShown,kSchemeShown,kSchemeAbout},

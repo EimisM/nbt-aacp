@@ -14,9 +14,10 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **Show speed limit also works with Android Auto.** The sign on the phone's map is read off the picture while a route is
   guided, as with Waze on CarPlay. Waze's only: the one right on top of its speed circle, not another sign on the map. Only the
   lower part of the picture is copied for it, once that is found to work in your car: host.
-- **A bigger speed limit sign on the 6WA-full's colour head-up display**, as BMW's own looks: a dark red ring, a white disc, also
+- **A bigger speed limit sign on the 6WA-full's colour head-up display**, as BMW's own looks: a red ring, a white disc, also
   with the headlights on, black digits, and km/h or mph under them. It is as tall as the speed's digits and keeps one size and one
-  place left of the arrow; BMW's distance bar is hidden while it shows: host.
+  place: right next to the speed, a little higher than its digits, where the cluster takes it as a picture, otherwise left of the
+  arrow. BMW's distance bar is hidden with it: host.
 - **Show speed limit has three choices**: Off, On route, and Always, which shows the sign in the HUD without a route too (Android Auto). It stays
   out of the iDrive navigation's drawing: host, emulator.
 - **The songs coming up, as a list in the cluster (CarPlay).** A turn of the roller or a push opens it with the song playing in

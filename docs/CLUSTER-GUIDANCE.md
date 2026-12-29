@@ -222,7 +222,14 @@ picture 0x18 / 0x19 after the shield; on a 6WA as filled polygons after the pict
 y 34..98 of 176 x 116); with `hud-6wa-05` at 18,49 and 102,49; on the colour HUD in its area's bottom left corner, as near to the speed as the
 area goes and as tall as the speed's digits (radius 23 at 23,92), as BMW's own: a red rim (0x03), a white disc (0x07, white with the
 lights on too), black digits (0x09) and the unit under them, "km/h" or "mph": the route's own (nav.state's `unit`), without a route the
-car's average speed's (`/fs/ram3/nbt-aa-trip`); BMW's bar (to x 14) hidden while the sign shows (the triangle colour 0x02). A 6WA drawing into 0x09 / 0x0A has the sign at 168,96 (radius 28, 64 sides: a
+car's average speed's (`/fs/ram3/nbt-aa-trip`); BMW's bar (to x 14) hidden while the sign shows (the triangle colour 0x02). Where
+area 0x15 answers 286 x 150 (asked while the option is on) the same sign goes there as a picture instead: 48 x 48 at 24,102, nearer to
+the speed than the arrows' area goes and 34 px higher than its digits, the lowest a whole sign gets. The area belongs to frame 0x03,
+BMW's junction view, which lies over the arrows' frame 0x01, see-through but for a black strip over BMW's bar: the bar stays hidden for
+as long as a sign may come, and that frame's own unit, distance and bar (0x0F, 0x12, 0x14) are off. C05 takes the whole area at once, with the header `00 15 00 00 00 00 01 01 01 01` and on transmission type 3; a
+new picture replaces the old one, an all clear one takes the sign away. Both frames have to be off for about a second first, then 20E
+16 to 15, 20E 01 to 03 and 204 01 on: off and on again within a third of a second, frame 0x03 stayed dark (2015 F10, 2026-12-29). A
+cluster that refuses the picture gets the sign beside the arrow until the next start. A 6WA drawing into 0x09 / 0x0A has the sign at 168,96 (radius 28, 64 sides: a
 white disc, a red ring 0x0B, black digits 0x0A) and the alert above it at 168,49 (radius 28), the picture moved 13 right
 and drawn at 80 % (the owner's values from the Cluster page, 2026-12-21; until then the sign at 175,34 r 25, the alert
 at 175,88 r 16, the picture as it comes).

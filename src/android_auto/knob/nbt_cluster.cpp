@@ -782,6 +782,12 @@ bool plain6waBar() { return g_plain6wa && !g_small6wa; }
 // a 6WB forced to 6WA draws into its cluster with the HUD on as well: its word does not count
 int place6wa() { return cdetect::placeWord(g_state6wa, g_sizeNewer != 0, g_navW, g_navH); }
 bool guidanceOnHud() { return cdetect::onHud(g_small6wa ? -1 : place6wa(), g_navW, g_navH); }
+// whether the speed sign may stand alone, without a route (the word "always"): in a HUD, which shows only the speed then. In the
+// cluster it would take the middle away from the trip computer (PR 387), so there it stays with a route
+bool aloneOnHud(bool colourHud) {
+    if (g_6wa) return colourHud || guidanceOnHud() || (access(k6waHud05Flag, F_OK) == 0 && !cdetect::besideHud(place6wa()));
+    return g_hudDev && (g_hudMode != kModeAuto || g_hudOk);
+}
 // everything of ours in a 6WA layout but its area (the caller hides that last)
 void hide6wa(const ClusterLayout& layout) {
     if (layout.street) {
@@ -2254,7 +2260,7 @@ int main(int argc, char** argv) {
     bool shown = false, barShown = false;
     unsigned cur6waBuf = layout.drawB;   // 6WA: next draw goes into the other buffer, then 20E swaps to it
     int drawn = -1000, drawnExit = 0, drawnLimit = 0, drawnWhere = 0, hudLimit = 0; long long drawnAngle = -999; std::string drawnExits, drawnLanes; int drawnExitNo = 0;
-    bool drawnAlert = false, drawnMiles = false, hudAlert = false;
+    bool drawnAlert = false, drawnMiles = false, hudAlert = false, signAlone = false;
     unsigned drawnTune = 0;
     std::string shownStreet = "\x01", shownHudStreet, shown6waStreet = "\x01", shownDist = "\x01", shownUnit = "\x01", shownShield, shownHudShield;
     int lastBar = -1; unsigned lastBmw = 0;
@@ -2349,18 +2355,20 @@ int main(int argc, char** argv) {
         } else haveNav = readNav(n);
         bool fresh = haveNav && time(0) - n.mtime < 15;   // the phone updates the position about every second while it guides
         // decoder.speedlimit "always": without a route the sign alone, as an unknown icon with no distance and no street
-        if (!demo && !liveDemo && speedWhere() && g_speedAlways && !(fresh && (n.status == 1 || n.status == 3))) {
+        bool alone = false;
+        if (!demo && !liveDemo && speedWhere() && g_speedAlways && aloneOnHud(colourHud) && !(fresh && (n.status == 1 || n.status == 3))) {
             Nav s = Nav(); s.unit = n.unit;   // the last route's, for the sign's
             readSpeed(s);
             if (s.speedLimit > 0 || s.alert) {
                 n = s; n.status = 1; n.type = n.type2 = -1; n.dist = -1; n.mtime = (long)time(0);
-                haveNav = fresh = true;
+                haveNav = fresh = alone = true;
             }
         }
         const bool bmw = t < g_bmwUntil;
         if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
         const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || liveDemo || aaRunning()) &&
                           access(kNavOff, F_OK) != 0;
+        if (want) signAlone = alone;   // kept while hiding: what the HUD alone showed is hidden there alone
         // the MOST network went away and came back (ignition off, engine start; the head unit stays on): the KOMBI hides
         // every area and empties it then (16E6 0x801709CC) and waits for its navigation to draw anew: everything drawn
         // again 3 s after the last change (the KOMBI sends its own data again within 1 s: car log 2026-12-18)
@@ -2486,7 +2494,7 @@ int main(int argc, char** argv) {
                 if (t >= next) { next = t + 30000; hudGet(0xC01); }
             }
             const bool alive = g_hudOk;
-            const bool useCluster = g_hudMode == kModeBoth || (g_hudMode == kModeAuto && !alive);
+            const bool useCluster = !signAlone && (g_hudMode == kModeBoth || (g_hudMode == kModeAuto && !alive));
             if (useCluster != clusterUsed) {
                 printf("[hud] cluster %s (HUD %s, last answer %lld ms ago, waiting %lld ms, error streak %u)\n",
                        useCluster ? "used again" : "left free", alive ? "there" : "not there",

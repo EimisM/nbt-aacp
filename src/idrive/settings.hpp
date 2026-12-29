@@ -189,11 +189,12 @@ const char* const kBmwTitles[]={"Send BACK","Send MENU","Trigger shortcut 8","Do
 const char* const kBmwAbout[]={"Go back to the previous screen in iDrive","Opens iDrive's main menu",
                                "Press button 8 on the user programmable row",
                                "The session will remain on screen"};
-// decoder.speedlimit's word (nbt_decoder, nbt_cluster): both = in the cluster and the HUD while a route is guided
+// decoder.speedlimit's word (nbt_decoder, nbt_cluster): both = in the cluster and the HUD while a route is guided, always = in the
+// HUD without one too
 const char* const kSpeedValues[]={"off","both","always"};
 const char* const kSpeedShown[]={"Off","On route","Always"};
 const char* const kSpeedAbout[]={"Speed limit sign is never shown","Shows Waze's speed limit while a route is guided",
-                                 "Also without a route, if Waze is on screen"};
+                                 "In the HUD also without a route, if Waze is on screen"};
 const Choice kChoices[]={{"open-on-connect","Bring session to front",3,1,4000,46,false,kOpenValues,kOpenShown,kOpenShown,kOpenAbout},
                          {"drive-side","Driver side",3,0,4020,48,false,kSideValues,kSideShown,kSideTitles,kSideAbout},
                          {"color-scheme","Suggested Appearance",3,0,4040,49,false,kSchemeValues,kSchemeShown,kSchemeShown,kSchemeAbout},

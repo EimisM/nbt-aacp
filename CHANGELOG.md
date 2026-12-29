@@ -17,7 +17,7 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **A bigger speed limit sign on the 6WA-full's colour head-up display**, as BMW's own looks: a dark red ring, a white disc, also
   with the headlights on, black digits, and km/h or mph under them. It is as tall as the speed's digits and keeps one size and one
   place left of the arrow; BMW's distance bar is hidden while it shows: host.
-- **Show speed limit has three choices**: Off, On route, and Always, which shows the sign without a route too (Android Auto). It stays
+- **Show speed limit has three choices**: Off, On route, and Always, which shows the sign in the HUD without a route too (Android Auto). It stays
   out of the iDrive navigation's drawing: host, emulator.
 - **6WA clusters need no option files any more.** The plug-in finds out by itself which one it is (6WA-extended or
   6WA-full), where it sits on the MOST bus and whether the guidance is on the HUD. Your files still work, and

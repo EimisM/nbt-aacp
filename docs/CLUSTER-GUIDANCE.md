@@ -205,7 +205,9 @@ With `decoder.speedlimit` ("Show speed limit" in the menu: no file for Off, the 
 Always; `cluster` / `hud` by hand, an empty file is both; Rainer Tok's, discussion 56) nbt_decoder writes the speed
 limit sign and alert badge it reads off Waze's map to `/fs/ram3/nbt-aa-speedlimit`, and while the Waze reader guides
 (`src=screen`) they show where the word says. With `always` (Android Auto only) nbt_decoder reads without a route too, and
-nbt_cluster then shows the sign alone, with no arrow, distance or street, while a limit is read. The alert: Waze's amber badge in the top left, its report card (a pothole,
+nbt_cluster then shows the sign alone in the HUD, with no arrow, distance or street, while a limit is read. Where the picture is in the
+cluster it stays with a route: without one it would take the middle away from the trip computer (PR 387); a 6WB with a HUD
+keeps its cluster free for the time. The alert: Waze's amber badge in the top left, its report card (a pothole,
 police, a hazard: the vivid blue of its "Still there" button, a fifth of the picture wide, 20 rows or more, in the left
 half below the turn card; the owner's screenshot, 2026-12-19), and Waze's pulse of a new limit, held 4 s after the last
 read of it (so the driver notices the new limit). The sign and the pulse are looked for only in the top half of the

@@ -482,13 +482,19 @@ static void check(const std::string& what, bool ok) { ++g_n; if (!ok) { ++g_bad;
 // what must hold for a setup's stream: it ran to its end and showed, then hid, the guidance; polygons are well formed;
 // without the shape files no manoeuvre is drawn (the only polygons are the speed sign's steps')
 static void checkStream(const host::Setup& s, const std::string& path, bool shapes) {
+    // the setups whose picture is in a HUD at the "Always" steps: that word shows the sign without a route in no other
+    // (6wa-f15-later is found after them, 6wa-oldsize counts as in the cluster)
+    static const char* const kInHud[] = { "6wb-hud", "6wb-hud-auto", "6wb-hud-found", "6wa-f15", "6wa-f15-found", "6wa-hud05", "6wa-refuses", "6wa-onhud",
+                                          "6wa-sizeonly", "6wa-wide", "6wa-wide-forced", "at0102", "at0102-routed", "at0102-6wa", "at0102-f15" };
+    bool inHud = false;
+    for (size_t i = 0; i < sizeof(kInHud) / sizeof(kInHud[0]); ++i) inHud = inHud || !strcmp(s.name, kInHud[i]);
     FILE* f = fopen(path.c_str(), "r");
     const std::string who = std::string(s.name) + (shapes ? "" : ", no shapes");
     check(who + ": a stream", f != 0);
     if (!f) return;
     char* line = 0; size_t cap = 0;   // a road sign picture's line is some 10 KB
     std::string label;
-    long lines = 0, polys = 0, badPolys = 0, texts = 0, shows = 0, hides = 0, strayPolys = 0, factoryArrows = 0, android = 0, own = 0, free1 = 0, free2 = 0, freeOff = 0, hideNone = 0, hideOff = 0, yields = 0, yieldDrawn = 0, yieldBack = 0;
+    long lines = 0, polys = 0, badPolys = 0, texts = 0, shows = 0, hides = 0, strayPolys = 0, factoryArrows = 0, android = 0, own = 0, free1 = 0, free2 = 0, freeOff = 0, freeCluster = 0, hideNone = 0, hideOff = 0, yields = 0, yieldDrawn = 0, yieldBack = 0;
     bool sawEnd = false;
     // a plain 6WA's near roundabout: BMW's own (its ring's red, fill colour 02) for Waze's picture with the way out,
     // ours (grey arcs, the number in the middle: no red) for one with its exit's number
@@ -509,6 +515,7 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
             if (label.find("the phone's own guidance") == 0) ++own;
             if (label == "Always: sign 90 without a route\n") ++free1;
             if (label == "Always: sign 70, no nav.state\n") ++free2;
+            if (area == 0x17 && inst != 2 && label.find("Always: sign 70, no") == 0) ++freeCluster;
             if (label.find("On route: sign 70") == 0) ++freeOff;
             if (label.find("Always: the iDrive") == 0) ++yieldDrawn;
             if (label.find("Always: the sign after") == 0) ++yieldBack;
@@ -516,6 +523,8 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
             if (d.size() > 1 && (d[1] == 0x05 || d[1] == 0x06) &&
                 strstr(line, "00 57 00 23 00 72 00 3E 00 63 00 3E 00 63 00 70 00 4B 00 70 00 4B 00 3E 00 3C 00 3E")) ++factoryArrows;
         }
+        // hud.on's pictures instead of polygons: the 90 is there from the route before
+        if (fkt == 0xC05 && inst == 2 && label == "Always: sign 70, no nav.state\n") ++free2;
         if (fkt == 0x21B && d.size() == 3 && d[2] == 0x02) {
             if (label.find("ring's picture") == 0) redPicture.insert(label);
             if (label.find("ring c") == 0 || label.find("type 34,") == 0) redNumbered.insert(label);
@@ -525,7 +534,8 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
         if (fkt == 0x204 && (inst == 0 || inst == 2) && d.size() == 3 && ((d[0] << 8) | d[1]) == area) {
             (d[2] ? shows : hides)++;
             if (label.find("Always: the iDrive") == 0) ++yields;   // any switch of the area: BMW's drawing in it would go
-            if (!d[2] && label.find("Always: nothing read") == 0) ++hideNone;
+            if (!d[2] && label.find(inHud ? "Always: nothing read" : "Always: sign 90 without") == 0) ++hideNone;
+            if (d[2] && !(inHud && (area == 0x01 || inst == 2)) && (label.find("Always: sign 70, no") == 0 || label.find("Always: nothing") == 0)) ++freeCluster;
             if (!d[2] && label.find("On route: sign 70") == 0) ++hideOff;
         }
     }
@@ -539,10 +549,12 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
     if (shapes) check(who + ": manoeuvres drawn", polys > 100);
     else check(who + ": without the shape files no manoeuvre is drawn", strayPolys == 0);
     if (!shapes && area == 0x01) check(who + ": the sign with Android Auto, none with an iPhone's own guidance", android > 0 && !own);
-    if (area == 0x01) check(who + ": always, the sign without a route, with or without nav.state", free1 > 0 && free2 > 0);
+    check(who + (inHud ? ": always, the sign in the HUD without a route, with or without nav.state" : ": always, no sign without a route where there is no HUD"),
+          inHud ? (free1 > 0 || !strcmp(s.name, "6wb-hud-auto")) && free2 > 0 : !free1 && !free2);
+    check(who + ": always, without a route the cluster's middle is left to the car", !freeCluster);
     if (area == 0x01) check(who + ": always, nothing drawn and BMW's area left alone while the iDrive navigation draws, the sign back after it",
-                            !yieldDrawn && !yields && yieldBack > 0);
-    check(who + ": always, hidden while no limit is read; on route, hidden without one", hideNone > 0 && hideOff > 0 && !freeOff);
+                            !yieldDrawn && !yields && (yieldBack > 0) == inHud);
+    check(who + ": always, hidden while no limit is read; on route, hidden without one", hideNone > 0 && (hideOff > 0 || !inHud) && !freeOff);
     if (shapes && (s.kind == host::kInCluster || s.kind == host::kSizeOnly || s.kind == host::kSizeStays || s.kind == host::kSizeAsked)) check(who + ": BMW's arrow where its own navigation draws it", factoryArrows > 0);
     if (shapes && (!strcmp(s.name, "6wa") || !strcmp(s.name, "6wa-hud05"))) {
         check(who + ": near, a roundabout's picture with the way out is BMW's, for each of the three ways", redPicture.size() == 3);
@@ -750,7 +762,7 @@ int main(int argc, char** argv) {
     check("... then the same stream as on the HUD from the start", !found["6wa-sizeonly"].tail.empty() &&
           found["6wa-sizeonly"].tail == found["6wa-onhud"].tail);
     check("moved to the cluster by the size alone: drawn again once, the stream of one that says so", !found["6wa-sizestays"].tail.empty() &&
-          went["6wa-sizestays"].shown == went["6wa-onhud"].shown + 1 && found["6wa-sizestays"].tail == found["6wa-incluster"].tail);
+          went["6wa-sizestays"].shown == went["6wa-incluster"].shown + 1 && found["6wa-sizestays"].tail == found["6wa-incluster"].tail);
     check("... with the word right when asked for: the same, not drawn twice", went["6wa-sizeasked"].shown == went["6wa-sizestays"].shown &&
           found["6wa-sizeasked"].tail == found["6wa-incluster"].tail);
     check("... and the word asked for once more at each move", went["6wa-sizeonly"].asked01 == 3 && went["6wa-sizeasked"].asked01 == 2);

@@ -533,7 +533,9 @@ static void checkStream(const host::Setup& s, const std::string& path, bool shap
           shows >= 4 && hides >= 3);
     if (shapes) check(who + ": manoeuvres drawn", polys > 100);
     else check(who + ": without the shape files no manoeuvre is drawn", strayPolys == 0);
-    if (!shapes && area == 0x01) check(who + ": the sign with Android Auto, none with an iPhone's own guidance", android > 0 && !own);
+    // on type 4 there is no room for it beside the arrow (nbt_cluster's slowSmall)
+    const bool noSign = s.kind == host::kType4 || s.kind == host::kType4Quiet;
+    if (!shapes && area == 0x01) check(who + (noSign ? ": no sign" : ": the sign with Android Auto, none with an iPhone's own guidance"), (noSign ? !android : android > 0) && !own);
     if (shapes && (s.kind == host::kInCluster || s.kind == host::kSizeOnly || s.kind == host::kSizeStays || s.kind == host::kSizeAsked)) check(who + ": BMW's arrow where its own navigation draws it", factoryArrows > 0);
     if (shapes && (!strcmp(s.name, "6wa") || !strcmp(s.name, "6wa-hud05"))) {
         check(who + ": near, a roundabout's picture with the way out is BMW's, for each of the three ways", redPicture.size() == 3);

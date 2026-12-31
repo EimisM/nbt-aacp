@@ -202,7 +202,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 | | [USB stick](#with-a-usb-stick) | [Network cable (SSH)](#over-the-network-cable-ssh) |
 |---|:---:|:---:|
 | **Laptop in the car** | No | Yes, with an ENET cable |
-| **Unlock the head unit first** | No | Yes, once |
+| **Any other tool or code** | None | None: the installer opens and closes SSH itself |
 | **Shows errors as it installs** | No | Yes |
 | **How tried it is** | New in 2026.12.24, over 20 owners so far | The usual way since the first release |
 
@@ -211,15 +211,15 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 - **The original NBT**: [check yours](#compatibility).
 - **A Windows PC** for the installer. On a Mac or Linux use the
   [Python version](installer/README.md#without-the-app-windows-macos-linux).
-- **REMOTE_HMI active in the HU_NBT coding**, with E-Sys or any other coding tool. Many cars have it already. Not coded? Tick
-  **Install with SRM (without REMOTE_HMI coding)** in the installer instead ([new too](docs/SRM.md)).
+- **Nothing else to buy or download.** Both ways need only our installer: no FeatureInstaller, no feature code, no HU Tool, no E-Sys.
+- **REMOTE_HMI active in the HU_NBT coding**: many cars have it already. Not coded? Tick
+  **Install with SRM (without REMOTE_HMI coding)** in the installer, then nothing has to be coded ([new too](docs/SRM.md)).
 - **Leave TERMINAL_UI as it is.** It isn't needed, and switching it on turned the iDrive screen black in several cars until the old
   coding was put back.
 - **A good, short USB data cable** for the phone, or [one of the seven adapters](#wi-fi-adapters).
 - **For the USB stick way:** a stick you can erase (FAT32).
-- **For the network way:** an ENET cable to the OBD port, and **SSH root access** to the NBT. Unlock it once with
-  FeatureInstaller and a feature code, with a USB file made by HU Tool, or through the
-  [debug serial port](docs/SSH-ACCESS-SERIAL.md).
+- **For the network way:** an ENET cable to the OBD port, and the installer from **2026.12.29.203 or newer**, for now under
+  **Pre-release**: its **Open SSH** button unlocks the head unit. The one marked Latest (2026.12.25.154) doesn't have it yet.
 
 ### With a USB stick
 
@@ -238,16 +238,24 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### Over the network cable (SSH)
 
-1. **Download the installer** from [Releases](../../releases/latest) (the `-windows.zip`, up to 2026.12.29.199 the `.exe`) and unpack it.
+1. **Download the installer** from [Releases](../../releases): the `-windows.zip` of 2026.12.29.203 or newer, and unpack it. With SSH
+   open already, the one marked Latest is fine too.
 2. **Connect the laptop** with the ENET cable and turn the ignition on. The car's battery should be well charged: if it's
    low, don't start.
 3. **Start the installer** and choose **Network cable (SSH)**. After a few seconds it shows whether the car is connected and whether
-   SSH is open. Enter the NBT's root **Password**.
+   SSH is open.
+4. **SSH closed? Click Open SSH.** The installer first saves on your PC how the head unit was, and says "SSH is open" only once
+   the head unit really answers. The button is new (29 December):
+   [write to us](../../discussions/new?category=bug-reports) if it stops with an error.
+5. **Enter the root password.** It's the same on every NBT unless somebody changed it, and it's
+   [on this page](docs/SSH-ACCESS-SERIAL.md#enabling-ssh), at the end of that part.
 
    The address and the port are found by themselves. **Advanced** has them, the user and the slot, if you ever need them.
 
-4. **Click Install / Update** and wait a few minutes, until it asks whether to restart the head unit now: **Yes**. If it stops with
+6. **Click Install / Update** and wait a few minutes, until it asks whether to restart the head unit now: **Yes**. If it stops with
    an error, click it again: it carries on where it stopped ([all messages](docs/TROUBLESHOOTING.md#installer-messages)).
+7. **Close SSH again** once CarPlay / Android Auto runs, if you like: the same button says **Close SSH** now and puts the head
+   unit back as it was. For the next update over the cable you open it again.
 
 ### After installing
 
@@ -264,7 +272,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 |---|---|
 | **Updating** | The same way. Your settings stay. From a version before 2026.12.24 use the network cable, [the USB stick doesn't update those](../../discussions/426). Coming from 2026.12.14.48 or older, tick your phone once (step 3) |
 | **Removing** | **Uninstall** in the installer, or **Settings** → **System** → **Uninstall** in the car. Then restart the head unit |
-| **iDrive doesn't start properly?** | Let it restart. A new version that crashes in its first 2 minutes isn't started again, the one in the other slot is. Still stuck? **Uninstall** with the installer over the network cable, that needs SSH. The stick with `disable_aacp.txt` from older guides **doesn't work**: the car hasn't mounted it yet when we look for it |
+| **iDrive doesn't start properly?** | Let it restart. A new version that crashes in its first 2 minutes isn't started again, the one in the other slot is. Still stuck? **Uninstall** with the installer over the network cable, **Open SSH** first if it's closed. The stick with `disable_aacp.txt` from older guides **doesn't work**: the car hasn't mounted it yet when we look for it |
 
 <a name="usage"></a>
 ## <img src="docs/images/icons/controller.svg" width="28" align="top" alt=""> Usage

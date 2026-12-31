@@ -1323,8 +1323,8 @@ def car_status(args, known=None):
     try:
         gateway = status['gateway'] = args.gateway or ssh.discover_gateway(ssh.enet_source(args.host))
         if not gateway:                               # it can stay silent while the head unit answers, and SSH needs only that
-            answers = (ssh.tcp_state(args.host, port, timeout=1) for port in ([args.port] if args.port else SSH_PORTS))
-            if next((answer for answer in answers if answer != 'refused'), None) == 'open':
+            # every port: Windows needs more than this second to say that one is closed
+            if any(ssh.tcp_state(args.host, port, timeout=1) == 'open' for port in ([args.port] if args.port else SSH_PORTS)):
                 status['ssh'] = 'open'
             return status
         if known and known['ssh'] != 'unknown' and known['gateway'] == gateway:

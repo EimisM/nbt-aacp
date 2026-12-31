@@ -522,6 +522,22 @@ static void test_drawn(void)
         check(what, one == 1 && r.type == 39 && !r.has_angle && r.dist_m == 220 && !strcmp(r.road, "Bd. Theodor Pallady"));
     }
 
+    for (int k = 0; k < 2; ++k) {   /* Waze's bigger straight on with a small 2 over its shaft, on a black card (the F10,
+                                     * 2026-12-31: cluster and HUD without an arrow), 1: without the 2 */
+        int i = 0;
+        while (i < AC_NTPL - 1 && (ac_tpl[i].kind != ACT_ICON || ac_tpl[i].h != 59 || strcmp(ac_tpl[i].label, "T0")))
+            ++i;
+        memset(g_y, 0, sizeof(g_y));
+        draw(&ac_tpl[i], 44, 36, 255);
+        for (int yy = 58; k && yy < 76; ++yy)
+            memcpy(&g_y[yy * AC_W + 44], &g_y[80 * AC_W + 44], 24);
+        text(ACT_DIST, "40", 104, 83, 255);
+        text(ACT_DIST, "m", 156, 83, 255);
+        const int one = ac_read(g_y, AC_W, &r);
+        snprintf(what, sizeof(what), "straight on with a 2 over it, case %d: read %d type %d %ld m", k, one, r.type, r.dist_m);
+        check(what, one == 1 && r.type == 0 && !r.has_angle && r.dist_m == 40);
+    }
+
     blank(0);   /* Waze computing its route (W1, 2026-12-19): no card, the route coming (the last card stays) */
     text(ACT_STREET, "Proceed to route", 521, 111, 255);
     check("Proceed to route: no card, waiting for the route", !ac_read(g_y, AC_W, &r) && r.status == AC_WAITING);

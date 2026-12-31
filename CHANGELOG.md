@@ -28,6 +28,11 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **Waze's arrows with Bold Text on.** With that setting (Accessibility > Display & Text Size on the iPhone) the letters on Waze's
   card are thicker than the ones our reader knew, so it threw the whole card away. It reads both now (lukkrudog and
   bogdann16, discussions 443 and 454): host, with the cards of both phones.
+- **Waze's straight arrow with a small 2 over it is shown.** The reader only knew the smaller straight arrow, so the cluster and the
+  head-up display had the distance but no arrow there (ghreyy59): host, with the cards of two cars.
+- **6WB cluster: the big arrow has the right colour after a change to Eco Pro, Sport or back.** At night it stayed in the colour of the
+  mode before while everything else changed: the cluster takes its new colours half a second after the change, and we had drawn
+  the arrow again before that. It comes right about three seconds after the change now (ghreyy59): host.
 - **The basic cluster (KOMBI low, no 6WA/6WB; e.g. an F30 316d with NBT) shows the steering wheel's lists.** Track, phone
   list, call screens and overlay menu put their focused row on the cluster's one line in place of "Not available".
   nbt_knob finds the cluster type by itself at start, also when the cluster sits at 0102 (stanislavnastasiu-dev, #251,

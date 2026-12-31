@@ -1364,7 +1364,7 @@ def run_gui(args):
     body.columnconfigure(1, weight=1)
     ttk.Frame(body, width='400p').grid(row=99, columnspan=3)      # the width stays, whatever the texts say
 
-    slots = {tr('slot_auto'): 'auto', 'A': 'a', 'B': 'b'}
+    slots, first_host = {tr('slot_auto'): 'auto', 'A': 'a', 'B': 'b'}, args.host
     fields = {key: tk.StringVar(value=value) for key, value in (
         ('method', args.method), ('drive', args.drive or ''), ('host', args.host), ('password', ''),
         ('slot', {v: k for k, v in slots.items()}[args.slot or 'auto']), ('port', args.port or tr('port_auto')),
@@ -1480,8 +1480,8 @@ def run_gui(args):
             write('%s  %s' % (time.strftime('%H:%M:%S'), tr('car_log') % (there, car['host'], tr(car['ssh']), car['why'])
                               if there else tr('car') + ' ' + (car['why'] or tr('car_none'))))
             car_logged = car
-        if there and fields['host'].get() == args.host:   # not one typed in: the NBT sometimes takes another after a restart
-            args.host = car['host']
+        if car and fields['host'].get() == args.host:     # not one typed in: the NBT sometimes takes another after a restart,
+            args.host = car['host'] if there else first_host      # and has another behind a wireless adapter than on the cable
             fields['host'].set(args.host)
         if not car:
             texts = (tr('checking'), GREY), (tr('checking'), GREY)

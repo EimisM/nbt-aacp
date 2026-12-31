@@ -19,6 +19,8 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   head-up display, mcskillet7797, discussion 363).
 - **The roller works again after a phone call.** On cars whose list of sound sources always holds a few extra ones, the first
   call never counted as over, and the roller stayed with iDrive until a restart (samcastello-png, 480): car.
+- **The installer finds the car on the cable after a wireless ENET adapter.** With the window left open it kept the address the
+  head unit had behind the adapter, so on the cable the car was "not found", and restart and logs failed (501): host.
 - **MODE to the radio with our song list still open in the cluster:** the radio's list stays there. Ours went over it and closed
   it, so the roller moved in a list nobody could see (samcastello-png, 480): host.
 - **A quick turn of the roller moves as many rows as you turned.** Anything faster than one step at a time was thrown away

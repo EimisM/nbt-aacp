@@ -30,6 +30,10 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   bogdann16, discussions 443 and 454): host, with the cards of both phones.
 - **Waze's straight arrow with a small 2 over it is shown.** The reader only knew the smaller straight arrow, so the cluster and the
   head-up display had the distance but no arrow there (ghreyy59): host, with the cards of two cars.
+- **Waze's street names at turns with lanes.** With the lanes under it, the picture the iPhone draws for us had no room left for the
+  street at a roundabout, a tall arrow or a road sign, so the iPhone left it out, and the cluster and the head-up display stayed empty there.
+  We ask for a taller picture now. Letters that touch each other are no longer dropped ("Vytenio g." was "Venio g."), nor the 5 in
+  "D750" or the Polish ł (ghreyy59): host, with the cards kept in cars; the taller picture not yet with an iPhone.
 - **6WB cluster: the big arrow has the right colour after a change to Eco Pro, Sport or back.** At night it stayed in the colour of the
   mode before while everything else changed: the cluster takes its new colours half a second after the change, and we had drawn
   the arrow again before that. It comes right about three seconds after the change now (ghreyy59): host.

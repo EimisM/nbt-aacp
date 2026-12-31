@@ -937,7 +937,7 @@ static struct bp* info_plist(const struct session* s)
     g_alt = s && s->alt_decided ? s->alt_on : alt_wanted();
     if (g_alt)
         alt_display(displays);
-    say("airplay: /info AltScreen (turn card for the cluster): %s", g_alt ? "1280x200 declared" : "not declared");
+    say("airplay: /info AltScreen (turn card for the cluster): %s", g_alt ? "1280x240 declared" : "not declared");
     list = bp_set(d, "hidDevices", bp_array());
     bp_add(list, hid_device(HID_KNOB, "BMW iDrive Controller", KNOB_DESCRIPTOR, sizeof(KNOB_DESCRIPTOR)));
     bp_add(list, hid_device(HID_MEDIA, "BMW Media Keys", MEDIA_DESCRIPTOR, sizeof(MEDIA_DESCRIPTOR)));

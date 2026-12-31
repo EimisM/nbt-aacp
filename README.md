@@ -301,7 +301,7 @@ Hold <kbd>BACK</kbd> → press <kbd>OPTION</kbd> → **Settings**. The ones most
 | stop an iPhone on the cable from dropping out | **Connections** → Wired → Limit supplied power for connected device |
 | get music on NBT software of 2013 with 2026.12.25.154 or older | **Sound** → Playback method → Legacy (F6), then restart |
 | swipe on the iDrive Touch controller | **Interaction** → Use controller touchpad in CarPlay / Android Auto |
-| open the phone's apps with <kbd>MEDIA</kbd>, <kbd>TEL</kbd>, <kbd>NAV</kbd>, or its home screen with <kbd>MENU</kbd> | **Interaction** → Forward controller buttons when a session is running |
+| open the phone's apps with <kbd>MEDIA</kbd>, <kbd>TEL</kbd>, <kbd>NAV</kbd>, or its home screen with <kbd>MENU</kbd> | **Interaction** → Controller and steering wheel buttons |
 | switch the arrows in the cluster and the HUD on or off | **Navigation** → Show directions in cluster / HUD |
 
 [![Every setting explained](https://img.shields.io/badge/Every%20setting%20explained-5b7083?style=for-the-badge)](docs/SETTINGS.md)

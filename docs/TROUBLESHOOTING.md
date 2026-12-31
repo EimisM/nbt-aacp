@@ -78,8 +78,8 @@ minutes. Any one of these does it, but not while the box on the screen is counti
 
 **It is in Multimedia, but holding <kbd>BACK</kbd> does nothing.**
 
-Tick **Hold BACK button to open CarPlay / Android Auto** in
-[Settings](SETTINGS.md) > Interaction.
+Tick **BACK long press** in
+[Settings](SETTINGS.md) > Interaction > Controller and steering wheel buttons.
 
 ## No turn arrows
 

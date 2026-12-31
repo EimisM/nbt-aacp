@@ -20,7 +20,7 @@ of the car. Unplugging it ends the session; plugging it in again starts a new on
 |---|---|
 | `carplay.off` | Apple devices are left to the car's own iPod / USB audio support, as before |
 | `carplay/` | The pairing with the iPhone (`pair-*`) and the car's AirPlay identity and paired iPhones (`airplay-*`). Deleting it makes the iPhone ask "Trust" again |
-| `carplay.rounded` | "Prefer rounded corners" (Advanced): CarPlay's own rounded corners; without it (the default) square ones, from the next connection on (2026-12-03, not car-tested) |
+| `carplay.rounded` | "Rounded corners in CarPlay" (Display): CarPlay's own rounded corners; without it (the default) square ones, from the next connection on (2026-12-03, not car-tested) |
 | `carplay.media-48k` | Wired music offered at 44.1 and 48 kHz, as before 2026-12-13. Without it (the default, on `f3`) only 44.1 kHz, the amplifier's own rate, so the music arrives bit for bit (see Sound below; not car-tested) |
 | `audio-linear` | Both programs convert other rates by a straight line between two samples, as before 2026-12-13, instead of the filter (Sound below): only if the head unit's CPU struggles |
 
@@ -475,7 +475,7 @@ full-speed link, a read that times out staying with the stack, odd completion st
 - Over the cable the sound comes as LPCM. Over Wi-Fi the iPhone set up no stream with only LPCM offered (2026-11-24), so
   the music is AAC-LC there (audio type 102).
 - `primaryInputDevice` is 3 (knob); xcertplay uses 1 (touch).
-- Corners: unticked "Prefer rounded corners" (the default) sends `cornerMasks` true in the display's description and
+- Corners: unticked "Rounded corners in CarPlay" (the default) sends `cornerMasks` true in the display's description and
   no safe area in its view area (the screen masks its own corners, the iPhone draws none: square corners); ticked,
   neither, with a full-screen safe area (the iPhone's rounded default, as before). The keys as ChairPlay (GPL-3.0,
   `display.corners`) sends them, written here again. The CarPlay log's `/info corners:` line says which.

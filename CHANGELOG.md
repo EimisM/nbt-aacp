@@ -195,7 +195,7 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   to 3 % slower than the car plays it. It goes out at the music's rate now, so nothing is converted twice (tofandao-stack's logs,
   OrpheeGT's idea, logisk, #405): car (F10). And the next bit of sound is due from when the last one was due, not from when we were
   done with it, as Android Auto has had it since 21 December: host.
-- **How loud the music stays during a navigation prompt is a setting now.** Settings > Navigation > "Music in navigation",
+- **How loud the music stays during a navigation prompt is a setting now.** Settings > Sound > "Music in navigation",
   0 to 100 % in 5 % steps, 25 % (as before) by default, greyed out while the music is muted instead. With "Audio gain"
   above 0 dB the music still dips a little under a prompt (the limiter works on the mix) (cosminr86, #464): car (F10, Android Auto),
   not driven with CarPlay yet.
@@ -292,6 +292,11 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **MENU and the long press of the controller go to CarPlay's Dashboard with one press,** whatever is on the screen, and stay there.
   It took two, and on the Dashboard a press opened the page with the icons: the iPhone's own home key only swaps the two
   (ghreyy59's F10): host.
+- **The Settings are tidied up: every option is there once, where it belongs** (ghreyy59). The long press of BACK and of the voice
+  button are under Interaction > Controller and steering wheel buttons, with the others; both navigation sound options are under Sound; Overlay
+  opens with one push less; its side, the rounded corners and Android Auto's DPI are under Display, the frame rate under
+  Developer Options. Gone, as nobody used them: "Hide image" and "Phone button shows Favourites first" (hold PHONE for the
+  favourites). What you had set stays set: host.
 - **One small volume bar at the top, in the phone's own style.** With Android Auto it is after Material 3's slider, light by day and
   dark at night, between the turn banner and the media card (zikson, #374): car (F10, by eye, on 2026.12.24.150's code).
   With CarPlay it is a bar that fills up like the iPhone's own, with the percentage in it, easy to see on a light and on a dark

@@ -51,7 +51,7 @@ wider than it looks so that nothing covers it). `decoder.cpbar` in the package o
 
 **In the car** (CarPlay on screen, parked):
 
-1. iDrive: Settings > Display > Overlay: tick "Show frame rate" and "Show overlay on the left side". The frame rate box now sits
+1. iDrive: tick Settings > System > Developer Options > "Show frame rate" and Settings > Display > "Show overlay on the left side". The frame rate box now sits
    at the dock's edge (140 px from the driver's side).
 2. Try a width, e.g. 120 (the box moves within a second):
 ```
@@ -76,7 +76,7 @@ or a photo of the screen with the box at a known width.
 
 **In the car** (Android Auto on screen, parked):
 
-1. iDrive: Settings > Display > Overlay: tick "Show frame rate" and "Show overlay on the left side".
+1. iDrive: tick Settings > System > Developer Options > "Show frame rate" and Settings > Display > "Show overlay on the left side".
 2. Try a width, e.g. 90:
 ```
 %CAR% "echo 90 > /var/opt/hmi/data/rw/NbtAndroidAutoRT/decoder.aabar"

@@ -710,13 +710,12 @@ static void testMenu() {
     settings::g_top = at.c_str();
     struct Has { static bool f(const string& p) { return access(p.c_str(), F_OK) == 0; } };
     string j = menu::json('a');
-    check("defaults", j.find("\"712\":1,") != string::npos && j.find("\"4404\":0,") != string::npos && chosen(j, 4007, 1) && !chosen(j, 4007, 0) && j.find("\"931\":0,\"4411\":25,\"1105\":150}") != string::npos);
-    check("greyed", j.find("\"greyed\":[3100,") != string::npos && j.find(",845") == string::npos && j.find(",4403") == string::npos && j.find(",1044]") != string::npos);
+    check("defaults", j.find("\"733\":1,") != string::npos && j.find("\"4404\":0,") != string::npos && chosen(j, 4007, 1) && !chosen(j, 4007, 0) && j.find("\"931\":0,\"4411\":25,\"1105\":150}") != string::npos);
+    check("greyed", j.find("\"greyed\":[3100,") != string::npos && j.find(",4403") == string::npos && j.find(",1044]") != string::npos);
     check("the slots", j.find("Slot A: empty") != string::npos && j.find("\"1046\":\"Reboot and use slot B\"") != string::npos && j.find("\"1098\"") == string::npos);
     check("a row with its value: what it shows and the page it opens", j.find("\"4000\":{\"opens\":46,\"rows\":[[\"Bring session to front\",\"Only at startup\"]]}") != string::npos &&
-                                                                    j.find("\"4140\":{\"opens\":74,\"rows\":[[\"Overlay\",\"None\"]]}") != string::npos &&
-                                                                    j.find("\"4150\":{\"opens\":78,\"rows\":[[\"Overlay the following info:\",\"None\"]]}") != string::npos);
-    check("a box whose file means off", menu::act(712, 0, false, 'a') == menu::kDone && Has::f(pkg + "/hold-back-off") && menu::act(712, 1, false, 'a') == menu::kDone && !Has::f(pkg + "/hold-back-off"));
+                                                                    j.find("\"4140\":{\"opens\":74,\"rows\":[[\"Overlay\",\"None\"]]}") != string::npos);
+    check("a box whose file means off", menu::act(733, 0, false, 'a') == menu::kDone && Has::f(pkg + "/restore-source-off") && menu::act(733, 1, false, 'a') == menu::kDone && !Has::f(pkg + "/restore-source-off"));
     // "Show speed limit" (owner 2026-12-21: one tick): decoder.speedlimit "both"; an older choice's word counts as on
     check("the speed limit", menu::act(4404, 1, false, 'a') == menu::kDone && theFile(pkg + "/decoder.speedlimit") == "both\n" && menu::json('a').find("\"4404\":1") != string::npos &&
                              menu::act(4404, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/decoder.speedlimit"));
@@ -749,18 +748,21 @@ static void testMenu() {
     update::put(pkg + "/split800", "", 0644);
     check("layout: MINI wins over split800", chosen(menu::json('a'), 4107, 2) && !chosen(menu::json('a'), 4107, 1));
     check("layout: Full screen", menu::act(4109, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/split800") && !Has::f(pkg + "/mini-screen"));
-    // "Keep telephone connected": maintain-bt-on; "Phone button shows Favourites first" greyed while it is kept
-    check("telephone: Always", menu::act(4129, 1, false, 'a') == menu::kDone && Has::f(pkg + "/maintain-bt-on") && menu::json('a').find(",845") != string::npos);
-    check("telephone: Automatic", menu::act(4129, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/maintain-bt-on") && menu::json('a').find(",845") == string::npos);
+    // "Keep telephone connected": maintain-bt-on
+    check("telephone: Always", menu::act(4129, 1, false, 'a') == menu::kDone && Has::f(pkg + "/maintain-bt-on"));
+    check("telephone: Automatic", menu::act(4129, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/maintain-bt-on"));
     // "Clicking the BMW app should": bmw-app, none for BACK
     check("BMW app", menu::act(4169, 1, false, 'a') == menu::kDone && theFile(pkg + "/bmw-app") == "menu\n" && menu::act(4169, 2, false, 'a') == menu::kDone && theFile(pkg + "/bmw-app") == "fav8\n" &&
                      menu::act(4169, 3, false, 'a') == menu::kDone && theFile(pkg + "/bmw-app") == "none\n" && menu::act(4169, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/bmw-app"));
-    // "Forward buttons": a list, a row's push switches its tick
-    check("forward buttons", j.find("\"4170\":{\"action\":4172,\"rows\":[[0,\"MEDIA button\",\"Opens current music app\"],") != string::npos &&
+    // the buttons: a list, a row's push switches its tick; the last two are ticked until their file says off
+    check("buttons", j.find("\"4170\":{\"action\":4172,\"rows\":[[0,\"MEDIA button\",\"Opens current music app\"],") != string::npos &&
                              menu::act(4172, 3, false, 'a') == menu::kDone && Has::f(pkg + "/menu-home") && menu::act(4172, 0, false, 'a') == menu::kDone && Has::f(pkg + "/media-to-phone") &&
-                             menu::act(4172, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/media-to-phone") && menu::act(4172, 5, false, 'a') == menu::kUnknown);
+                             menu::act(4172, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/media-to-phone") && menu::act(4172, 7, false, 'a') == menu::kUnknown);
+    check("buttons: on by default", j.find("[1,\"BACK long press\",") != string::npos && j.find("[1,\"Voice button long press\",") != string::npos &&
+                                    menu::act(4172, 5, false, 'a') == menu::kDone && Has::f(pkg + "/hold-back-off") && menu::json('a').find("[0,\"BACK long press\",") != string::npos &&
+                                    menu::act(4172, 6, false, 'a') == menu::kDone && Has::f(pkg + "/voice-off") && menu::act(4172, 5, false, 'a') == menu::kDone && !Has::f(pkg + "/hold-back-off"));
     check("controller touchpad", menu::act(909, 1, false, 'a') == menu::kDone && Has::f(pkg + "/touchpad") && menu::act(909, 0, false, 'a') == menu::kDone && !Has::f(pkg + "/touchpad"));
-    check("the rows of the menu before are gone", menu::act(702, 0, false, 'a') == menu::kUnknown && menu::act(711, 0, false, 'a') == menu::kUnknown && menu::act(713, 1, false, 'a') == menu::kUnknown &&
+    check("the rows of the menu before are gone", menu::act(702, 0, false, 'a') == menu::kUnknown && menu::act(712, 0, false, 'a') == menu::kUnknown && menu::act(725, 1, false, 'a') == menu::kUnknown && menu::act(739, 1, false, 'a') == menu::kUnknown && menu::act(711, 0, false, 'a') == menu::kUnknown && menu::act(713, 1, false, 'a') == menu::kUnknown &&
                                                 menu::act(741, 1, false, 'a') == menu::kUnknown && menu::act(917, 1, false, 'a') == menu::kUnknown && menu::act(3201, 0, false, 'a') == menu::kUnknown &&
                                                 menu::act(4089, 1, false, 'a') == menu::kUnknown);
     update::put(pkg + "/decoder.volpill", "compact\n", 0644);   // of an older version, for "reset leaves no file" below

@@ -19,12 +19,16 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   head-up display, mcskillet7797, discussion 363).
 - **The roller works again after a phone call.** On cars whose list of sound sources always holds a few extra ones, the first
   call never counted as over, and the roller stayed with iDrive until a restart (samcastello-png, 480): car.
+- **The installer logs in as `admin` when it finds SSH on port 8000 by itself,** and as `root` on the others. A user you typed in
+  stays (EricSongXinLe, #581): car (F15).
 - **The installer no longer says "not found" when the gateway is silent and SSH is on port 31 or 8000.** It gave up after port 22:
   Windows needs a little over a second to say that a port is closed, and it waited one (CamelotActual, 501): host.
 - **The installer finds the car on the cable after a wireless ENET adapter.** With the window left open it kept the address the
   head unit had behind the adapter, so on the cable the car was "not found", and restart and logs failed (501): host.
 - **MODE to the radio with our song list still open in the cluster:** the radio's list stays there. Ours went over it and closed
   it, so the roller moved in a list nobody could see (samcastello-png, 480): host.
+- **MODE back to CarPlay or Android Auto says so in the cluster and the head-up display,** for 3 seconds. iDrive shows a line of its
+  own on the way to the radio but none on the way back, so it stayed empty there (JoelOnTheNet, 495, fixed by logisk): host.
 - **A quick turn of the roller moves as many rows as you turned.** Anything faster than one step at a time was thrown away
   (480, #313): host.
 - **Wireless CarPlay that came back very quickly is CarPlay for the roller too.** With the iPhone's Bluetooth connected already,
@@ -307,6 +311,11 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **MENU and the long press of the controller go to CarPlay's Dashboard with one press,** whatever is on the screen, and stay there.
   It took two, and on the Dashboard a press opened the page with the icons: the iPhone's own home key only swaps the two
   (ghreyy59's F10): host.
+- **The first turn of the controller after MENU goes the way you turned it.** iDrive gives the controller a new starting point on MENU,
+  and we took the turn from the old one, up to 45 steps the wrong way (JoelOnTheNet, 495, fixed by logisk): host,
+  the wrong turns are in the logs of several cars.
+- **MEDIA out of CarPlay or Android Auto leaves nothing of our page over iDrive's list.** At the first press after a start its edge and
+  the round icon stayed there (S1rWellingt0n, #580): car (F82, parked, on an older version).
 - **The Settings are tidied up: every option is there once, where it belongs** (ghreyy59). The long press of BACK and of the voice
   button are under Interaction > Controller and steering wheel buttons, with the others; both navigation sound options are under Sound; Overlay
   opens with one push less; its side, the rounded corners and Android Auto's DPI are under Display, the frame rate under

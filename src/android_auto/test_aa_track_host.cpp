@@ -31,12 +31,15 @@ struct Drive {
     double pe[6], pn[6], ph[6], pv[6];         // the last half second: the receiver's message is that old
     double ge, gn;                             // how far off it is: this drifts, it does not jump
     bool wheels, reverse, stuck, gps;
-    int kind;
+    int kind, late;                            // late: the next message, in 100 ms
+    long long due;
+    double drift;                              // the yaw rate is off by this, only while driving
+    uint8_t held[23];
     double sum, worst, worstCourse, claimed;
     unsigned outs, seconds, from[4], seed;
     std::string text;
     Drive() : now(100000), e(0), n(0), h(90), v(0), ticks(65000), lat0(48), lon0(11), ge(0), gn(0), wheels(true), reverse(false),
-              stuck(false), gps(true), kind(4), seed(7)
+              stuck(false), gps(true), kind(4), late(0), due(0), drift(0), seed(7)
     {
         aa_track_init(&t);
         memset(&feed, 0, sizeof(feed));
@@ -65,7 +68,14 @@ struct Drive {
         d[8] = (uint8_t)kind;
         d[9] = 9;
         d[10] = 14;
-        motion::takeFix(feed, d, 23, now);
+        const unsigned s_ = (unsigned)(now / 1000 + 86390) % 86400;      // past midnight early on
+        d[20] = (uint8_t)(s_ / 3600), d[21] = (uint8_t)(s_ / 60 % 60), d[22] = (uint8_t)(s_ % 60);
+        if (late) {
+            memcpy(held, d, 23);
+            due = now + late * 100;
+            late = 0;
+        } else if (!due)
+            motion::takeFix(feed, d, 23, now);
     }
 
     void tick(double want, double rate)   // 100 ms
@@ -81,7 +91,7 @@ struct Drive {
             pe[i] = pe[i - 1], pn[i] = pn[i - 1], ph[i] = ph[i - 1], pv[i] = pv[i - 1];
         pe[0] = e, pn[0] = n, ph[0] = reverse ? h + 180 : h, pv[0] = v;
         if (wheels) {
-            const unsigned c = (unsigned)fmod(ticks, 65535), y = (unsigned)(32768 + (-turn * 10 + 0.4) * 200);
+            const unsigned c = (unsigned)fmod(ticks, 65535), y = (unsigned)(32768 + (-turn * 10 + 0.4 + (v > 0 ? drift : 0)) * 200);
             const uint8_t w[6] = {(uint8_t)(c >> 8), (uint8_t)c, (uint8_t)(c >> 8), (uint8_t)c, 0, 0}, r[2] = {(uint8_t)(y >> 8), (uint8_t)y};
             const uint8_t dir = reverse ? 2 : 1;
             motion::take(feed, 0xCA2, 1, 2, w, 6, now);
@@ -90,6 +100,10 @@ struct Drive {
         }
         if (gps && now % 1000 == 0)
             receiver();
+        if (due && now >= due) {
+            motion::takeFix(feed, held, 23, now);
+            due = 0;
+        }
         if (now % 200 == 0) {
             static char b[16384];
             motion::text(feed, b, sizeof(b), now);
@@ -180,6 +194,34 @@ int main()
         d.clear();
         d.run(100, 12);
         check("neither GPS nor wheels: no position", !d.outs && d.from[AT_LOST] == d.seconds);
+    }
+    {
+        Drive d;
+        d.stand(20);
+        d.town(12);
+        d.run(900, 32);
+        d.clear();
+        for (int i = 0; i < 6; ++i) {
+            d.late = i % 2 ? 23 : 13;   // comes just before a position is sent
+            d.run(200, 32);
+        }
+        check("late messages at 115 km/h", d.from[AT_GPS] == d.seconds && d.worst < 9);
+    }
+    for (int sign = -1; sign < 2; sign += 2) {
+        Drive d;
+        d.drift = 0.08 * sign;
+        d.stand(20);
+        d.town(12);
+        for (int i = 0; i < 4; ++i) {
+            d.run(1500, 17);
+            d.stand(15);
+        }
+        d.stand(60);
+        check("a yaw rate that is off only while driving: learned", fabs(d.t.drift - d.drift) < 0.03 && fabs(d.t.still - 0.4) < 0.02);
+        d.gps = false;
+        d.clear();
+        d.run(1900, 20);
+        check("... and 1.9 km without GPS", d.from[AT_WHEELS] > 80 && d.worst < 60);
     }
     {
         Drive d;

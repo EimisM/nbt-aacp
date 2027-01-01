@@ -27,10 +27,14 @@ enum {
     AT_LAG_MS = 500,       /* how old the receiver's position is when it comes, against the phone's GPS */
     AT_FRESH_MS = 3500,    /* it comes once a second */
     AT_STUCK_TICKS = 1000, /* 10 to 20 m */
-    AT_WAIT_MS = 600       /* a position waits this long for the wheels' records (cp_location.c, DR_WAIT_MS) */
+    AT_WAIT_MS = 600,      /* a position waits this long for the wheels' records (cp_location.c, DR_WAIT_MS) */
+    AT_LATE_MS = 5000,     /* further off: another clock, not a late message */
+    AT_STILL_MS = 1000     /* before the yaw rate's zero is taken (cp_dr.c, STILL_MS) */
 };
 #define AT_M_PER_DEG 111194.93
 #define AT_RAD 0.017453292519943295
+#define AT_K_HEADING 0.3     /* chosen on two recorded days, 2026-12-31 and 2027-01-01 */
+#define AT_K_DRIFT 0.005
 
 struct aa_track {
     struct loc car;        /* fix, fix_at: the receiver's last position */
@@ -38,6 +42,12 @@ struct aa_track {
     double accuracy;       /* of that position, metres */
     double ticks;          /* the wheels' (cp_dr.h) when that position first came */
     unsigned fixes;
+    int utc;               /* of the last position, seconds of the day */
+    double due;            /* when a position comes after its own time, ms: the usual, not the late ones */
+    /* the heading and what the yaw rate's zero is off while driving, from the receiver's course */
+    int heading_known, moving;
+    long long heading_at;
+    double heading, turn, still, drift;
 };
 
 struct at_out { double lat, lon, course, speed, accuracy; };   /* degrees, m/s, metres */
@@ -51,18 +61,88 @@ static inline void aa_track_init(struct aa_track* t)
     cfg.cal_path_m = 60;    /* a town drive has few long even stretches */
     memset(t, 0, sizeof(*t));
     loc_init(&t->car, &cfg);
+    t->utc = -1;
+}
+
+/* When that position was taken. Mostly AT_LAG_MS before it came, but a message can be late (an F10, 2027-01-01: 7 of 1687 by
+ * more than 0.6 s, one by 1.7 s at 115 km/h: 46 m back and forth); the receiver's own time has whole seconds and no delay. */
+static inline long long at_taken(struct aa_track* t, long long at, int utc)
+{
+    const double came = fmod((double)at - utc * 1000.0, 86400000.0);
+    double late = came - t->due;
+    if (late > 43200000)
+        late -= 86400000;
+    else if (late < -43200000)
+        late += 86400000;
+    if (utc == t->utc || fabs(late) > AT_LATE_MS) {   /* the first one, or a clock that stands or was set */
+        t->due = came;
+        late = 0;
+    } else
+        t->due += late < 0 ? late / 4 : fmin(late, 5);
+    t->utc = utc;
+    return at - AT_LAG_MS - (late > 0 ? (long long)late : 0);
+}
+
+/* The yaw rate's zero. cp_dr.c takes it while the car stands, but this one is off only while driving (an F10: 0.000
+ * standing, 0.02 to 0.08 degrees a second driving, 5 degrees in a minute without GPS). Standing, cp_dr.c has its own back. */
+static inline void at_zero(struct aa_track* t)
+{
+    struct dr* d = &t->car.dr;
+    const int moving = d->wheel_at - d->moved_at < AT_STILL_MS;
+    if (moving && !t->moving)
+        t->still = d->bias;
+    if (moving)
+        d->bias = t->still + t->drift;
+    else if (t->moving)
+        d->bias = t->still;
+    t->moving = moving;
+}
+
+/* The course at a position: the receiver's comes in steps of 1.4 degrees and is unsteady, the yaw rate is smooth but
+ * drifts. What the two disagree by corrects the heading quickly and the zero slowly. */
+static inline double at_course(struct aa_track* t, long long at, double speed, double course)
+{
+    struct dr* d = &t->car.dr;
+    const unsigned n = d->hist_n < DR_HISTORY ? d->hist_n : DR_HISTORY;
+    const long long dt = at - t->heading_at;
+    double turn = d->turn, off;
+    unsigned i;
+    if (speed < d->cfg.min_mps || d->reverse || !d->sign || !d->yaw_known || at - d->yaw_at > AT_STILL_MS) {
+        t->heading_known = 0;
+        return course;
+    }
+    for (i = 1; i <= n && d->hist[(d->hist_n - i) % DR_HISTORY].at >= at; ++i)
+        turn = d->hist[(d->hist_n - i) % DR_HISTORY].turn;
+    if (t->heading_known && dt > 0 && dt <= AT_FRESH_MS) {
+        t->heading -= (turn - t->turn) * d->sign;
+        off = fmod(course - t->heading + 900, 360) - 180;
+        if (fabs(off) < 15) {
+            t->heading += AT_K_HEADING * off;
+            if (d->bias_known)
+                t->drift = fmax(-0.5, fmin(0.5, t->drift + AT_K_DRIFT * off * d->sign * 1000 / (double)dt));
+        } else
+            t->heading = course;
+    } else
+        t->heading = course;
+    t->heading = fmod(t->heading + 360, 360);
+    t->turn = turn;
+    t->heading_at = at;
+    t->heading_known = 1;
+    return t->heading;
 }
 
 static inline void at_receiver(struct aa_track* t, const char* line)
 {
     struct loc* l = &t->car;
     long long at;
-    int lat, lon, speed, heading, dop;
-    if (sscanf(line, "n %lld %d %d %d %d %d", &at, &lat, &lon, &speed, &heading, &dop) != 6 || at <= t->seen)
+    int lat, lon, speed, heading, dop, utc;
+    if (sscanf(line, "n %lld %d %d %d %d %d %d", &at, &lat, &lon, &speed, &heading, &dop, &utc) != 7 || at <= t->seen)
         return;
     t->seen = at;
-    at -= AT_LAG_MS;
+    at = at_taken(t, at, utc);
     if (lat < -900000000 || lat > 900000000 || lon < -1800000000 || lon > 1800000000 || (!lat && !lon))
+        return;
+    if (t->fixes && at <= l->fix_at)
         return;
     if (!t->fixes || lat != l->fix.lat_e7 || lon != l->fix.lon_e7)
         t->ticks = l->dr.ticks;
@@ -73,7 +153,7 @@ static inline void at_receiver(struct aa_track* t, const char* line)
     l->fix.lat_e7 = lat;
     l->fix.lon_e7 = lon;
     l->fix.speed = speed / 100.0;
-    l->fix.course = l->course = fmod(360 - heading * 360.0 / 256, 360);   /* counter-clockwise */
+    l->fix.course = l->course = at_course(t, at, l->fix.speed, fmod(360 - heading * 360.0 / 256, 360));   /* counter-clockwise */
     l->fix_at = l->dr_fix.at = at;
     l->dr_fix.f = l->fix;
     l->fix_known = 1;
@@ -86,6 +166,7 @@ static inline void aa_track_records(struct aa_track* t, const char* text)
 {
     const char* p;
     loc_records(&t->car, text);   /* skips the records it does not know */
+    at_zero(t);
     for (p = text; p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : 0)
         if (*p == 'n')
             at_receiver(t, p);

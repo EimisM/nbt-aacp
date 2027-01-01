@@ -17,7 +17,8 @@
 // The text (/fs/ram3/nbt-aa-motion), one record a line, times CLOCK_MONOTONIC ms, the last 1.5 s (and the
 // last direction however old), the oldest first:
 //   f / r <ms> <left> <right>   d <ms> <direction>   y <ms> <millidegrees a second>
-//   n <ms> <latitude x 1e7> <longitude x 1e7> <cm/s> <heading> <DOP x 10>, the last one only
+//   n <ms> <latitude x 1e7> <longitude x 1e7> <cm/s> <heading> <DOP x 10> <the receiver's UTC time, seconds of the day>, the
+//   last one only; a message can come more than a second late, its own time tells
 // Every message comes once per receiver, some far more often than needed: at most one of a kind every kEveryMs.
 // Pure, host-tested (test_motion_feed_host.cpp).
 #ifndef NBT_MOTION_FEED_HPP
@@ -34,7 +35,7 @@ enum { kFront, kRear, kDirection, kReverseGear, kYaw };
 
 struct Record { long long ms; char k; long a, b; };
 struct Kind { unsigned seen, odd, win; long long last; uint16_t src, dst; };   // odd: another length, or invalid
-struct Fix { long long ms; int32_t lat, lon; unsigned speed, heading, dop, kind; };   // lat, lon as they came
+struct Fix { long long ms; int32_t lat, lon; unsigned speed, heading, dop, kind, utc; };   // lat, lon as they came
 struct Feed {
     Record r[kRing];
     unsigned n;
@@ -90,8 +91,9 @@ inline bool take(Feed& f, uint16_t fkt, uint16_t src, uint16_t dst, const uint8_
 inline bool takeFix(Feed& f, const uint8_t* d, size_t len, long long now) {
     if (len != 23) return false;
     const Fix x = {now, (int32_t)((uint32_t)d[4] << 24 | d[5] << 16 | d[6] << 8 | d[7]),
-                   (int32_t)((uint32_t)d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]), (unsigned)(d[11] << 8 | d[12]), d[13], d[10], d[8]};
-    if (!f.fix.ms || now - f.fix.ms >= 500) f.fix = x;   // also the copies for other receivers
+                   (int32_t)((uint32_t)d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]), (unsigned)(d[11] << 8 | d[12]), d[13], d[10], d[8],
+                   d[20] * 3600u + d[21] * 60u + d[22]};
+    if (!f.fix.ms || now - f.fix.ms >= 500 || x.utc != f.fix.utc) f.fix = x;   // also the copies for other receivers
     return true;
 }
 inline size_t text(const Feed& f, char* out, size_t size, long long now) {
@@ -105,8 +107,8 @@ inline size_t text(const Feed& f, char* out, size_t size, long long now) {
                                       : (size_t)snprintf(out + n, size - n, "%c %lld %ld\n", e.k, e.ms, e.a);
     }
     if (f.fix.ms && f.fix.kind == 4 && now - f.fix.ms <= kKeepMs && n + 80 < size)
-        n += (size_t)snprintf(out + n, size - n, "n %lld %.0f %.0f %u %u %u\n", f.fix.ms, f.fix.lat * (360e7 / 4294967296.0),
-                              f.fix.lon * (360e7 / 4294967296.0), f.fix.speed, f.fix.heading, f.fix.dop);
+        n += (size_t)snprintf(out + n, size - n, "n %lld %.0f %.0f %u %u %u %u\n", f.fix.ms, f.fix.lat * (360e7 / 4294967296.0),
+                              f.fix.lon * (360e7 / 4294967296.0), f.fix.speed, f.fix.heading, f.fix.dop, f.fix.utc);
     return n;
 }
 // what answers on this car, for the log: "front wheels CA1 10.2/s (3002 -> 200C), ... not seen"

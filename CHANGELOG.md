@@ -262,7 +262,8 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   BMW's navigation thinks you are at, which can be on the wrong street. Android Auto now gets the position of the car's GPS
   receiver itself; nothing has to be opened or set in iDrive for it. In a tunnel or a garage it goes on from the wheels and
   the yaw rate, once those are learned (about a kilometre after the phone connects). A car whose receiver does not answer
-  gets the old position: host, and a recorded drive played back (F10, NBT_H14174A).
+  gets the old position: car (F10, NBT_H14174A, 17 km in town and on a highway); going on without GPS: host, and recorded
+  drives played back.
 - **Android Auto with the car's GPS: the map points the right way.** The heading was up to 105 degrees off. It is read as
   CarPlay reads it now and checked against the way driven; the `AA_GPS` log line says how the car counts, never a heading
   (zikson, #291): car (F10, NBT_O16255A, by eye, before the last clean-up of the code), reversing not driven.

@@ -28,7 +28,8 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **MODE to the radio with our song list still open in the cluster:** the radio's list stays there. Ours went over it and closed
   it, so the roller moved in a list nobody could see (samcastello-png, 480): host.
 - **MODE back to CarPlay or Android Auto says so in the cluster and the head-up display,** for 3 seconds. iDrive shows a line of its
-  own on the way to the radio but none on the way back, so it stayed empty there (JoelOnTheNet, 495, fixed by logisk): host.
+  own on the way to the radio but none on the way back, so it stayed empty there (JoelOnTheNet, 495, fixed by logisk): car (F07),
+  half a second later than it comes now.
 - **A quick turn of the roller moves as many rows as you turned.** Anything faster than one step at a time was thrown away
   (480, #313): host.
 - **Wireless CarPlay that came back very quickly is CarPlay for the roller too.** With the iPhone's Bluetooth connected already,
@@ -312,8 +313,7 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   It took two, and on the Dashboard a press opened the page with the icons: the iPhone's own home key only swaps the two
   (ghreyy59's F10): host.
 - **The first turn of the controller after MENU goes the way you turned it.** iDrive gives the controller a new starting point on MENU,
-  and we took the turn from the old one, up to 45 steps the wrong way (JoelOnTheNet, 495, fixed by logisk): host,
-  the wrong turns are in the logs of several cars.
+  and we took the turn from the old one, up to 45 steps the wrong way (JoelOnTheNet, 495, fixed by logisk): car (F07).
 - **MEDIA out of CarPlay or Android Auto leaves nothing of our page over iDrive's list.** At the first press after a start its edge and
   the round icon stayed there (S1rWellingt0n, #580): car (F82, parked, on an older version).
 - **The Settings are tidied up: every option is there once, where it belongs** (ghreyy59). The long press of BACK and of the voice
